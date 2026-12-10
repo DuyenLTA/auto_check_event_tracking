@@ -39,9 +39,11 @@ mọi dòng đều hợp lệ, chỉ là của app khác.
 
 - `--out <đường dẫn>` — mặc định `out/cases.json`. Nhiều trang spec cho cùng một
   app thì đặt tên riêng (`out/cases-widget.json`), không thì trang sau đè trang trước.
-- `--ghi-chu "…"` — phạm vi lượt sinh, ví dụ *"chỉ happy case, mọi remote key đều
-  bật"*. Để trống thì agent phủ hết mọi nhánh trang mô tả, kể cả nhánh tắt màn,
-  tắt banner — thường nhiều hơn cần.
+- `--ghi-chu "…"` — thu hẹp phạm vi lượt sinh, ví dụ *"chỉ màn Widget"*. **Mặc định
+  chỉ happy case E2E** (user chốt 17/09/2026): mỗi event đúng một case đi đường ngắn
+  nhất tới lúc event bắn, không sinh case biến thể / case âm; đủ = phủ hết event trong
+  spec, mỗi event có log chứng minh bắn đúng và đủ param. Bước ad / popup lúc có lúc
+  không thì `optional: true`, không tách case.
 
 ## 2. Gọi workflow
 
