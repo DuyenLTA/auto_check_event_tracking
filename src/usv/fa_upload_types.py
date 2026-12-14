@@ -90,7 +90,8 @@ def annotate(events: list, text: str) -> list:
     used: set[int] = set()
     out = []
     for event in events:
-        types = _match(event, uploads, used) if event.from_app and not event.truncated else None
+        eligible = event.from_app and not event.truncated and not event.param_types
+        types = _match(event, uploads, used) if eligible else None
         out.append(replace(event, param_types=types) if types else event)
     return out
 

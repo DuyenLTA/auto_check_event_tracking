@@ -100,7 +100,8 @@ def case_base(base: Base, flow_cases: tuple) -> list[CaseResult]:
 def gop(base: Base, base_cases: list[CaseResult], moi_cases: list[CaseResult],
         moi_events: list, moi_windows: tuple, chon: set[str], flow_cases: tuple,
         moi_log: str, *, moi_fa_silent: bool = False,
-        moi_stream_died: bool = False, moi_app_seen: bool = True):
+        moi_stream_died: bool = False, moi_app_seen: bool = True,
+        package: str = ""):
     """Tra (cases, windows, session_events, so case lay moi, nguon moi).
 
     `chon`: nhan case khop --case. `moi_log`: duong dan log cua luot nay.
@@ -119,7 +120,7 @@ def gop(base: Base, base_cases: list[CaseResult], moi_cases: list[CaseResult],
     # Moi cua so + event mang `source` cua log no, va cua so mang co cua log do:
     # luot moi chet stream / khong thay app khong duoc keo case cua base theo.
     for n in base.nguon:
-        events, markers = parse_log(n.text)
+        events, markers = parse_log(n.text, package)
         giu = n.nhan - lay_moi
         windows.extend(_gan_nguon(w, n.log, n.fa_silent, n.stream_died, n.app_seen)
                        for w in cut(events, markers) if w.note in giu)

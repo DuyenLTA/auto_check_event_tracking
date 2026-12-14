@@ -226,7 +226,7 @@ async def check(*, spec: SpecSheet, package: str, flow: Flow | None, adb,
     # Log phien cua RIENG luot nay - lam nguon cho `--base` cua lan chay le sau.
     log_file = (out_dir / f"{stem}.log").resolve()
     log_file.write_text(log_text, encoding="utf-8")
-    events, markers = parse_log(log_text)
+    events, markers = parse_log(log_text, package)
     windows = cut(events, markers)
     session = list(events)
     nguon = (cli_check_merge.Nguon(
@@ -239,7 +239,7 @@ async def check(*, spec: SpecSheet, package: str, flow: Flow | None, adb,
             windows, nhan_chon, tat_ca_case, str(log_file),
             moi_fa_silent=recording.fa_silent,
             moi_stream_died=recording.stream_died,
-            moi_app_seen=recording.app_seen)
+            moi_app_seen=recording.app_seen, package=package)
         say(f"[gộp] {so_moi} case lấy kết quả lượt này, {len(cases) - so_moi} "
             "case giữ kết quả lượt base")
     # Case lai hut VAN chen moc (moc chen truoc khi chay step), nen van sinh

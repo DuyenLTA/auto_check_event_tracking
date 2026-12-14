@@ -29,6 +29,7 @@ from dataclasses import dataclass, field
 
 from .event_clock import to_ms
 from .event_system_params import strip_system
+from .fa_upload_bundles import reconcile
 from .fa_upload_types import annotate
 
 # `Logging event: origin=app,name=X,params=Bundle[{...}]` (FA-SVC)
@@ -71,6 +72,9 @@ class ObservedEvent:
     # Log phien nao sinh ra event nay. Rong = luot chay hien tai; chi dat khi gop
     # `--base` de event cua luot cu khong lan sang cham case cua luot moi.
     source: str = ""
+    # True khi log co upload cua app KHAC nhung event nay khong khop bundle nao -
+    # khong xac dinh duoc no la cua app dang test (chi de bao, khong doi diem).
+    app_unknown: bool = False
 
     @property
     def from_app(self) -> bool:
@@ -178,13 +182,16 @@ def _event_name_of_truncated(line: str) -> str:
     return _SHORT.sub("", match.group(1).strip()) if match else ""
 
 
-def parse_log(text: str) -> tuple[list[ObservedEvent], list[Marker]]:
+def parse_log(text: str, package: str = "") -> tuple[list[ObservedEvent], list[Marker]]:
     """Ca file log -> event + marker.
 
     Moi dong FA-SVC la mot lan ban that: KHONG gop theo (gio, ten) vi hai lan
     ban cung mili-giay la ban trung that can bao. Dong FE (tag FA, process khac,
     gio lech) chi bi bo khi co dong FA-SVC cung ten + cung param trong
     FE_DEDUPE_MS; neu log khong co dong FA-SVC nao thi giu het FE.
+
+    `package` (neu biet): bo event khop bundle upload cua app khac, xem
+    fa_upload_bundles.
     """
     items: list[ObservedEvent] = []
     markers: list[Marker] = []
@@ -194,7 +201,8 @@ def parse_log(text: str) -> tuple[list[ObservedEvent], list[Marker]]:
             markers.append(item)
         elif isinstance(item, ObservedEvent):
             items.append(item)
-    return annotate(_drop_fe_twins(items), text), markers
+    items = reconcile(_drop_fe_twins(items), text, package)
+    return annotate(items, text), markers
 
 
 def _drop_fe_twins(items: list[ObservedEvent]) -> list[ObservedEvent]:

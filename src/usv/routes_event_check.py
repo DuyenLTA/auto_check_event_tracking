@@ -40,7 +40,7 @@ async def run_check() -> dict:
     app_seen = recording.app_seen
     # Parse TRUOC khi cham: check presence can event ca phien de phan biet
     # "app khong ban" voi "ban ngoai buoc da danh dau".
-    events, _ = parse_log(recording.text())
+    events, _ = parse_log(recording.text(), recording.package)
     results, summary = event_check_runner.run(
         state.spec, state.windows, config, fa_silent=fa_silent,
         stream_died=stream_died, app_seen_running=app_seen,
@@ -98,7 +98,7 @@ async def observed(name: str = "") -> dict:
     if recording is None:
         raise HTTPException(status_code=409, detail="Chưa ghi phiên nào.")
 
-    events, _ = parse_log(recording.text())
+    events, _ = parse_log(recording.text(), recording.package)
     app_events = [e for e in events if e.from_app]
 
     dem: dict[str, list] = {}

@@ -171,7 +171,7 @@ async def stop_record() -> dict:
     await lay_mau_app(client(), recording,
                       ten_co_tren_may=recording.package_found)
 
-    events, markers = parse_log(recording.text())
+    events, markers = parse_log(recording.text(), recording.package)
     state.windows, state.quick = windows_for(
         tuple(e.name for e in (state.spec.events if state.spec else ())),
         events, markers)
