@@ -1,0 +1,1061 @@
+# EngLearn - AI Speaking Coach (924) - cham theo bo event chuan AIP918 (bang mapping Lurnia -> 918).
+# Spec: out/spec-englearn-aip918.tsv (sinh tu bang user dan 27/11/2026) -> `--spec-tsv`.
+# Mot event mot happy case; buoc dieu huong ban event khac nam trong case truoc/sau.
+#
+# LUOT DAY DU PHAI BAT DAU TU CAI MOI: `adb shell pm clear <pkg>` TRUOC khi chay
+# (tool khong co pm clear, app khong debuggable). Dau flow la luong FO cai moi.
+#
+# Trang onboarding ob1..ob4 chay animation lien tuc -> `uiautomator dump` bao
+# "could not get idle state", khong selector nao bam duoc. Qua doan do bang
+# `ve_home` (trinh lai rc-check): no di het ob roi DUNG o SurveyActivity (khong
+# biet tra loi survey) -> `optional: true`, buoc sau tu cho survey.
+# Sau khi qua lfo, MOI lan mo lai app (chua xong survey): native full splash ->
+# paywall FO ("Continue with ads") -> inter -> quay lai Survey, ban lai
+# onboarding_flow_assigned + onboarding_screen_view.
+#
+# Ba event onboarding_screen_exit / onboarding_completed / home_view(after
+# onboarding) ban CUNG cu bam Start learning voi onboarding_question_answered,
+# va chi mot lan moi lan cai -> nam o cuoi file, chay le `--case` sau khi
+# pm clear (xem nhan "(cài mới, chạy lẻ)").
+#
+# Check trung dem theo TEN event trong cua so (moc case nay -> moc case sau).
+package: lingospeak.english.learnlanguage.speak
+
+cases:
+# =================== FO cai moi (sau pm clear) ===================
+- event: tracking_install_adjust
+  label: mở app lần đầu sau cài
+  max_delay_ms: 15000
+  steps:
+  - {kind: launch}
+  - {kind: wait, seconds: 10}
+- event: lock_screen_quiz_view
+  label: mở app lần đầu
+  max_delay_ms: 15000
+  steps:
+  - {kind: launch}
+  - {kind: wait, seconds: 10}
+- event: user_attributions
+  label: cài mới (organic)
+  max_delay_ms: 15000
+  steps:
+  - {kind: launch}
+  - {kind: wait, seconds: 12}
+- event: splash_view
+  steps:
+  - {kind: launch}
+  - {kind: wait, seconds: 4}
+- event: splash_complete
+  max_delay_ms: 15000
+  steps:
+  - {kind: launch}
+  - {kind: wait, seconds: 12}
+- event: ump_consent_result_status
+  max_delay_ms: 10000
+  steps:
+  - {kind: launch}
+  - {kind: wait, seconds: 8}
+- event: ump_request_failed
+  max_delay_ms: 10000
+  steps:
+  - {kind: launch}
+  - {kind: wait, seconds: 8}
+# Thu vien Adjust ban adjust_id ~2s sau mo app nguoi, chi khi lan ban truoc da
+# cach >= ~20 phut (do 28/11: 11:49 -> 12:10 ban; 12:03, 12:12 khong). Chay case
+# nay khi app da nghi >= 20 phut; giu app mo 16 phut o man paywall thi KHONG ban.
+- event: adjust_id
+  max_delay_ms: 120000
+  steps:
+  - {kind: launch, trigger: true}
+  - {kind: wait_text, text: "Continue with ads", optional: true, timeout: 25}
+  - {kind: tap, text: "Continue with ads", optional: true}
+  - {kind: wait, seconds: 10}
+  - {kind: close_ad, timeout: 15, optional: true}
+  - {kind: wait_text, text: "Continue", optional: true, timeout: 8}
+  - {kind: tap, resource_id: openContinue, optional: true}
+  - {kind: wait_text, text: "Not now", optional: true, timeout: 10}
+  - {kind: tap, text: "Not now", optional: true}
+  - {kind: wait_text, text: "See what", optional: true, timeout: 6}
+  - {kind: tap, resource_id: closeButton, optional: true}
+  - {kind: wait_text, text: "AI Course", optional: true, timeout: 20}
+  - {kind: wait, seconds: 30}
+  - {kind: tap, text: "AI Course", optional: true}
+  - {kind: wait, seconds: 12}
+  - {kind: close_ad, timeout: 10, optional: true}
+- event: event_total_revenue_ad_in_3_days
+  max_delay_ms: 15000
+  steps:
+  - {kind: launch}
+  - {kind: wait, seconds: 12}
+- event: event_total_revenue_ad_in_7_days
+  max_delay_ms: 15000
+  steps:
+  - {kind: launch}
+  - {kind: wait, seconds: 12}
+- event: integrity_verify_success
+  max_delay_ms: 15000
+  steps:
+  - {kind: launch}
+  - {kind: wait, seconds: 12}
+- event: screen_load_time
+  label: cold start
+  max_delay_ms: 15000
+  steps:
+  - {kind: launch}
+  - {kind: wait, seconds: 12}
+- event: inter_splash_view
+  label: lần mở đầu (chưa chọn ngôn ngữ)
+  max_delay_ms: 20000
+  steps:
+  - {kind: launch}
+  - {kind: wait, seconds: 16}
+- event: inter_splash_complete
+  steps:
+  - {kind: launch}
+  - {kind: wait, seconds: 8}
+  - {kind: close_ad, timeout: 25, trigger: true}
+  - {kind: wait, seconds: 3}
+- event: language_1_view
+  steps:
+  - {kind: launch}
+  - {kind: close_ad, timeout: 25}
+  - {kind: wait_text, text: "Select language", timeout: 15, trigger: true}
+  - {kind: wait, seconds: 2}
+# Bam "English" chi mo danh sach bien the; chon English (US) roi Confirm.
+- event: language_1_click_save
+  label: English (US) > Confirm
+  reset: {relaunch: false}
+  steps:
+  - {kind: tap, text: "English"}
+  - {kind: wait, seconds: 1}
+  - {kind: tap, text: "English (US)"}
+  - {kind: wait, seconds: 1}
+  - {kind: tap, resource_id: buttonLanguageNext, trigger: true}
+  - {kind: wait, seconds: 3}
+# Qua ob1..ob4 bang ve_home (dung o Survey).
+- event: onboarding_flow_assigned
+  label: lần đầu tới Survey
+  max_delay_ms: 240000
+  reset: {relaunch: false}
+  steps:
+  - {kind: ve_home, optional: true, timeout: 240, trigger: true}
+  - {kind: wait_text, text: "Which language do you want to learn?", timeout: 30, optional: true}
+- event: native_full_splash_view
+  label: mở lại khi đã qua chọn ngôn ngữ
+  max_delay_ms: 15000
+  steps:
+  - {kind: launch}
+  - {kind: wait, seconds: 10}
+- event: native_full_splash_close
+  steps:
+  - {kind: launch}
+  - {kind: wait, seconds: 6}
+  - {kind: close_ad, timeout: 25, trigger: true}
+  - {kind: wait, seconds: 3}
+- event: iap_btn_click
+  label: paywall FO sau splash, gói Monthly > Continue
+  steps:
+  - {kind: launch}
+  - {kind: close_ad, timeout: 25}
+  - {kind: wait_text, text: "Continue with ads", timeout: 15}
+  - {kind: tap, text: "Monthly"}
+  - {kind: wait, seconds: 1}
+  - {kind: tap, text: "Continue", trigger: true}
+  - {kind: wait, seconds: 4}
+- event: iap_purchase_failed
+  label: đóng sheet Google Play không mua
+  max_delay_ms: 5000
+  reset: {relaunch: false}
+  steps:
+  - {kind: key, text: KEYCODE_BACK, trigger: true}
+  - {kind: wait, seconds: 4}
+- event: onboarding_screen_view
+  label: Survey (sau paywall FO)
+  steps:
+  - {kind: launch}
+  - {kind: wait_text, text: "Continue with ads", optional: true, timeout: 25}
+  - {kind: tap, text: "Continue with ads", optional: true}
+  - {kind: wait, seconds: 10}
+  - {kind: close_ad, timeout: 20, optional: true}
+  - {kind: wait_text, text: "Which language do you want to learn?", timeout: 45, trigger: true}
+  - {kind: wait, seconds: 2}
+- event: onboarding_question_answered
+  label: Survey chọn English > Start learning
+  reset: {relaunch: false}
+  steps:
+  - {kind: tap, text: "English"}
+  - {kind: wait, seconds: 1}
+  - {kind: tap, resource_id: surveyStart, trigger: true}
+  - {kind: wait, seconds: 6}
+  - {kind: wait, seconds: 10}
+  - {kind: close_ad, timeout: 10, optional: true}
+
+# =================== Home ===================
+- event: home_mission_view
+  label: thẻ Today's mission khi mở app
+  steps:
+  - {kind: launch}
+  - {kind: wait_text, text: "Continue with ads", optional: true, timeout: 25}
+  - {kind: tap, text: "Continue with ads", optional: true}
+  - {kind: wait, seconds: 10}
+  - {kind: close_ad, timeout: 15, optional: true}
+  - {kind: wait_text, text: "Continue", optional: true, timeout: 8}
+  - {kind: tap, resource_id: openContinue, optional: true}
+  - {kind: wait_text, text: "Not now", optional: true, timeout: 10}
+  - {kind: tap, text: "Not now", optional: true}
+  - {kind: tap, resource_id: closeButton, optional: true}
+  - {kind: wait_text, text: "Start now", timeout: 20, trigger: true}
+  - {kind: wait, seconds: 2}
+- event: nav_tab_click
+  label: tab Lesson
+  expect_params: {tab: learn}
+  reset: {relaunch: false}
+  steps:
+  - {kind: tap, resource_id: tabLabel, index: 2, trigger: true}
+  - {kind: wait, seconds: 3}
+- event: plan_click
+  label: tab level Intermediate
+  expect_params: {item: lpath_click_level_tab}
+  reset: {relaunch: false}
+  steps:
+  - {kind: tap, text: "Intermediate", trigger: true}
+  - {kind: wait, seconds: 2}
+- event: reward_view
+  reset: {relaunch: false}
+  steps:
+  - {kind: tap, resource_id: tabLabel, index: 3, trigger: true}
+  - {kind: wait, seconds: 3}
+- event: reward_action
+  label: Claim reward (Daily check-in)
+  reset: {relaunch: false}
+  steps:
+  - {kind: tap, text: "Claim reward", trigger: true}
+  - {kind: wait, seconds: 3}
+- event: progress_view
+  reset: {relaunch: false}
+  steps:
+  - {kind: tap, resource_id: tabLabel, index: 4, trigger: true}
+  - {kind: wait, seconds: 3}
+- event: lpath_scr
+  reset: {relaunch: false}
+  steps:
+  - {kind: tap, resource_id: tabLabel, index: 2, trigger: true}
+  - {kind: wait, seconds: 3}
+- event: home_view
+  label: bấm tab Home
+  reset: {relaunch: false}
+  steps:
+  - {kind: tap, resource_id: tabLabel, index: 0, trigger: true}
+  - {kind: wait, seconds: 3}
+- event: home_shortcut_click
+  label: avatar
+  expect_params: {item: home_avatar_tap}
+  reset: {relaunch: false}
+  steps:
+  - {kind: tap, resource_id: avatar, trigger: true}
+  - {kind: wait, seconds: 3}
+  - {kind: key, text: KEYCODE_BACK, optional: true}
+  - {kind: wait, seconds: 2}
+- event: profile_view
+  reset: {relaunch: false}
+  steps:
+  - {kind: tap, resource_id: avatar, trigger: true}
+  - {kind: wait, seconds: 3}
+# --- Rate us trong Profile ---
+- event: rating_show
+  label: Profile > Rate us
+  reset: {relaunch: false}
+  steps:
+  - {kind: tap, text: "Rate us", trigger: true}
+  - {kind: wait, seconds: 3}
+- event: rating_select_star
+  label: Profile > Rate us, chọn sao
+  reset: {relaunch: false}
+  steps:
+  - {kind: tap, resource_id: starRow, trigger: true}
+  - {kind: wait, seconds: 2}
+- event: rating_feedback_submit
+  label: Profile > Rate us > Feedback
+  reset: {relaunch: false}
+  steps:
+  - {kind: tap, resource_id: rateButton}
+  - {kind: wait, seconds: 3}
+  - {kind: tap, text: "Crashes & bugs"}
+  - {kind: tap, resource_id: messageInput}
+  - {kind: type, text: "test QA feedback"}
+  - {kind: key, text: KEYCODE_BACK}
+  - {kind: tap, resource_id: sendButton, trigger: true}
+  - {kind: wait, seconds: 3}
+  - {kind: key, text: KEYCODE_BACK, optional: true}
+  - {kind: wait, seconds: 1}
+  - {kind: key, text: KEYCODE_BACK, optional: true}
+  - {kind: wait, seconds: 1}
+  - {kind: tap, resource_id: closeButton, optional: true}
+  - {kind: wait_text, text: "AI Course", timeout: 10, optional: true}
+# --- Paywall trong app (nut vuong mien) ---
+- event: iap_view
+  label: vương miện ở Home
+  reset: {relaunch: false}
+  steps:
+  - {kind: tap, resource_id: crownButton, trigger: true}
+  - {kind: wait, seconds: 3}
+- event: iap_package_select
+  label: chọn Yearly
+  expect_params: {product_id: yearly}
+  reset: {relaunch: false}
+  steps:
+  - {kind: tap, text: "Yearly", trigger: true}
+  - {kind: wait, seconds: 2}
+- event: iap_extra_click
+  label: Terms
+  expect_params: {item: iap_term_click}
+  reset: {relaunch: false}
+  steps:
+  - {kind: tap, resource_id: termsLink, trigger: true}
+  - {kind: wait, seconds: 3}
+  - {kind: key, text: KEYCODE_BACK, optional: true}
+  - {kind: wait, seconds: 2}
+- event: iap_close_click
+  label: vương miện > X
+  reset: {relaunch: false}
+  steps:
+  - {kind: tap, resource_id: closeButton, trigger: true}
+  - {kind: wait, seconds: 3}
+# --- Nhiem vu ngay -> Free talk ---
+- event: home_mission_cta_tap
+  label: Start now
+  reset: {relaunch: false}
+  steps:
+  - {kind: tap, resource_id: missionStart, trigger: true}
+  - {kind: wait, seconds: 3}
+  - {kind: wait, seconds: 10}
+  - {kind: close_ad, timeout: 10, optional: true}
+- event: ai_chat_view
+  label: Free talk
+  reset: {relaunch: false}
+  steps:
+  - {kind: wait_text, text: "Tap to speak", timeout: 15, trigger: true}
+  - {kind: wait, seconds: 1}
+- event: ai_chat_click
+  label: bàn phím
+  expect_params: {item: chat_click_keyboard}
+  reset: {relaunch: false}
+  steps:
+  - {kind: tap, resource_id: keyboardButton, trigger: true}
+  - {kind: wait, seconds: 2}
+- event: ai_chat_action
+  label: gửi tin
+  expect_params: {item: chat_send_msg}
+  reset: {relaunch: false}
+  steps:
+  - {kind: tap, resource_id: inputField}
+  - {kind: type, text: "My name is Anna"}
+  - {kind: tap, resource_id: sendButton, trigger: true}
+  - {kind: wait, seconds: 2}
+- event: api_call_result
+  label: AI trả lời tin chat
+  max_delay_ms: 15000
+  reset: {relaunch: false}
+  steps:
+  - {kind: tap, resource_id: inputField}
+  - {kind: type, text: "I am fine thanks"}
+  - {kind: tap, resource_id: sendButton, trigger: true}
+  - {kind: wait, seconds: 10}
+  - {kind: key, text: KEYCODE_BACK, optional: true}
+  - {kind: wait, seconds: 1}
+  - {kind: tap, resource_id: backButton, optional: true}
+  - {kind: wait, seconds: 2}
+  - {kind: tap, resource_id: dialogSecondary, optional: true}
+  - {kind: wait, seconds: 3}
+# --- AI Course: bai dau tien trong doi user ---
+- event: course_view
+  reset: {relaunch: false}
+  steps:
+  - {kind: wait_text, text: "AI Course", timeout: 10}
+  - {kind: tap, text: "AI Course", trigger: true}
+  - {kind: wait, seconds: 3}
+  - {kind: wait, seconds: 10}
+  - {kind: close_ad, timeout: 10, optional: true}
+- event: lesson_completed
+  label: AI Course Say Hi (gõ 3 câu)
+  max_delay_ms: 15000
+  reset: {relaunch: false}
+  steps:
+  - {kind: tap, resource_id: keyboardButton}
+  - {kind: tap, resource_id: inputField}
+  - {kind: type, text: "Good morning!"}
+  - {kind: tap, resource_id: sendButton}
+  - {kind: wait, seconds: 9}
+  - {kind: tap, resource_id: inputField}
+  - {kind: type, text: "Hello, how are you?"}
+  - {kind: tap, resource_id: sendButton}
+  - {kind: wait, seconds: 9}
+  - {kind: tap, resource_id: inputField}
+  - {kind: type, text: "Goodbye, see you later!"}
+  - {kind: tap, resource_id: sendButton, trigger: true}
+  - {kind: wait, seconds: 10}
+# Bai Lesson tab dau tien trong ngay (bai AI Course can server chat). Thu tu cau
+# hoi doi moi lan -> moi cau thu lan luot option0..3: sai thi Try again, dung thi Continue.
+- event: streak_started
+  label: Claim & Continue bài đầu trong ngày
+  max_delay_ms: 15000
+  steps:
+  - {kind: launch}
+  - {kind: wait_text, text: "Continue with ads", optional: true, timeout: 25}
+  - {kind: tap, text: "Continue with ads", optional: true}
+  - {kind: wait, seconds: 10}
+  - {kind: close_ad, timeout: 15, optional: true}
+  - {kind: wait_text, text: "Continue", optional: true, timeout: 8}
+  - {kind: tap, resource_id: openContinue, optional: true}
+  - {kind: wait_text, text: "Not now", optional: true, timeout: 10}
+  - {kind: tap, text: "Not now", optional: true}
+  - {kind: tap, resource_id: closeButton, optional: true}
+  - {kind: wait_text, text: "AI Course", timeout: 20}
+  - {kind: tap, resource_id: tabLabel, index: 2}
+  - {kind: wait, seconds: 3}
+  - {kind: tap, resource_id: node1Start}
+  - {kind: wait, seconds: 10}
+  - {kind: close_ad, timeout: 10, optional: true}
+  - {kind: tap, resource_id: optionText0, optional: true, timeout: 3}
+  - {kind: tap, resource_id: btnCheckAnswer, optional: true, timeout: 3}
+  - {kind: wait, seconds: 2}
+  - {kind: tap, text: "Try again", optional: true, timeout: 2}
+  - {kind: tap, resource_id: optionText1, optional: true, timeout: 3}
+  - {kind: tap, resource_id: btnCheckAnswer, optional: true, timeout: 3}
+  - {kind: wait, seconds: 2}
+  - {kind: tap, text: "Try again", optional: true, timeout: 2}
+  - {kind: tap, resource_id: optionText2, optional: true, timeout: 3}
+  - {kind: tap, resource_id: btnCheckAnswer, optional: true, timeout: 3}
+  - {kind: wait, seconds: 2}
+  - {kind: tap, text: "Try again", optional: true, timeout: 2}
+  - {kind: tap, resource_id: optionText3, optional: true, timeout: 3}
+  - {kind: tap, resource_id: btnCheckAnswer, optional: true, timeout: 3}
+  - {kind: wait, seconds: 2}
+  - {kind: tap, text: "Try again", optional: true, timeout: 2}
+  - {kind: tap, text: "Continue", optional: true, timeout: 3}
+  - {kind: wait, seconds: 2}
+  - {kind: tap, resource_id: optionText0, optional: true, timeout: 3}
+  - {kind: tap, resource_id: btnCheckAnswer, optional: true, timeout: 3}
+  - {kind: wait, seconds: 2}
+  - {kind: tap, text: "Try again", optional: true, timeout: 2}
+  - {kind: tap, resource_id: optionText1, optional: true, timeout: 3}
+  - {kind: tap, resource_id: btnCheckAnswer, optional: true, timeout: 3}
+  - {kind: wait, seconds: 2}
+  - {kind: tap, text: "Try again", optional: true, timeout: 2}
+  - {kind: tap, resource_id: optionText2, optional: true, timeout: 3}
+  - {kind: tap, resource_id: btnCheckAnswer, optional: true, timeout: 3}
+  - {kind: wait, seconds: 2}
+  - {kind: tap, text: "Try again", optional: true, timeout: 2}
+  - {kind: tap, resource_id: optionText3, optional: true, timeout: 3}
+  - {kind: tap, resource_id: btnCheckAnswer, optional: true, timeout: 3}
+  - {kind: wait, seconds: 2}
+  - {kind: tap, text: "Try again", optional: true, timeout: 2}
+  - {kind: tap, text: "Continue", optional: true, timeout: 3}
+  - {kind: wait, seconds: 2}
+  - {kind: tap, resource_id: optionText0, optional: true, timeout: 3}
+  - {kind: tap, resource_id: btnCheckAnswer, optional: true, timeout: 3}
+  - {kind: wait, seconds: 2}
+  - {kind: tap, text: "Try again", optional: true, timeout: 2}
+  - {kind: tap, resource_id: optionText1, optional: true, timeout: 3}
+  - {kind: tap, resource_id: btnCheckAnswer, optional: true, timeout: 3}
+  - {kind: wait, seconds: 2}
+  - {kind: tap, text: "Try again", optional: true, timeout: 2}
+  - {kind: tap, resource_id: optionText2, optional: true, timeout: 3}
+  - {kind: tap, resource_id: btnCheckAnswer, optional: true, timeout: 3}
+  - {kind: wait, seconds: 2}
+  - {kind: tap, text: "Try again", optional: true, timeout: 2}
+  - {kind: tap, resource_id: optionText3, optional: true, timeout: 3}
+  - {kind: tap, resource_id: btnCheckAnswer, optional: true, timeout: 3}
+  - {kind: wait, seconds: 2}
+  - {kind: tap, text: "Try again", optional: true, timeout: 2}
+  - {kind: tap, text: "Continue", optional: true, timeout: 3}
+  - {kind: wait, seconds: 2}
+  - {kind: tap, resource_id: optionText0, optional: true, timeout: 3}
+  - {kind: tap, resource_id: btnCheckAnswer, optional: true, timeout: 3}
+  - {kind: wait, seconds: 2}
+  - {kind: tap, text: "Try again", optional: true, timeout: 2}
+  - {kind: tap, resource_id: optionText1, optional: true, timeout: 3}
+  - {kind: tap, resource_id: btnCheckAnswer, optional: true, timeout: 3}
+  - {kind: wait, seconds: 2}
+  - {kind: tap, text: "Try again", optional: true, timeout: 2}
+  - {kind: tap, resource_id: optionText2, optional: true, timeout: 3}
+  - {kind: tap, resource_id: btnCheckAnswer, optional: true, timeout: 3}
+  - {kind: wait, seconds: 2}
+  - {kind: tap, text: "Try again", optional: true, timeout: 2}
+  - {kind: tap, resource_id: optionText3, optional: true, timeout: 3}
+  - {kind: tap, resource_id: btnCheckAnswer, optional: true, timeout: 3}
+  - {kind: wait, seconds: 2}
+  - {kind: tap, text: "Try again", optional: true, timeout: 2}
+  - {kind: tap, text: "Continue", optional: true, timeout: 3}
+  - {kind: wait, seconds: 2}
+  - {kind: tap, resource_id: optionText0, optional: true, timeout: 3}
+  - {kind: tap, resource_id: btnCheckAnswer, optional: true, timeout: 3}
+  - {kind: wait, seconds: 2}
+  - {kind: tap, text: "Try again", optional: true, timeout: 2}
+  - {kind: tap, resource_id: optionText1, optional: true, timeout: 3}
+  - {kind: tap, resource_id: btnCheckAnswer, optional: true, timeout: 3}
+  - {kind: wait, seconds: 2}
+  - {kind: tap, text: "Try again", optional: true, timeout: 2}
+  - {kind: tap, resource_id: optionText2, optional: true, timeout: 3}
+  - {kind: tap, resource_id: btnCheckAnswer, optional: true, timeout: 3}
+  - {kind: wait, seconds: 2}
+  - {kind: tap, text: "Try again", optional: true, timeout: 2}
+  - {kind: tap, resource_id: optionText3, optional: true, timeout: 3}
+  - {kind: tap, resource_id: btnCheckAnswer, optional: true, timeout: 3}
+  - {kind: wait, seconds: 2}
+  - {kind: tap, text: "Try again", optional: true, timeout: 2}
+  - {kind: tap, text: "Continue", optional: true, timeout: 3}
+  - {kind: wait, seconds: 2}
+  - {kind: wait_text, text: "Continue learning", timeout: 20, trigger: true}
+  - {kind: wait, seconds: 2}
+# --- Roleplay ---
+- event: roleplay_view
+  label: Roleplay > Ordering a Coffee
+  steps:
+  - {kind: launch}
+  - {kind: wait_text, text: "Continue with ads", optional: true, timeout: 25}
+  - {kind: tap, text: "Continue with ads", optional: true}
+  - {kind: wait, seconds: 10}
+  - {kind: close_ad, timeout: 15, optional: true}
+  - {kind: wait_text, text: "Continue", optional: true, timeout: 8}
+  - {kind: tap, resource_id: openContinue, optional: true}
+  - {kind: wait_text, text: "Not now", optional: true, timeout: 10}
+  - {kind: tap, text: "Not now", optional: true}
+  - {kind: tap, resource_id: closeButton, optional: true}
+  - {kind: wait_text, text: "AI Course", timeout: 20}
+  - {kind: tap, text: "Roleplay"}
+  - {kind: wait, seconds: 3}
+  - {kind: tap, text: "Ordering a Coffee", trigger: true}
+  - {kind: wait, seconds: 3}
+- event: roleplay_action
+  label: Start conversation
+  expect_params: {item: roleplay_start}
+  reset: {relaunch: false}
+  steps:
+  - {kind: tap, resource_id: startButton, trigger: true}
+  - {kind: wait, seconds: 3}
+  - {kind: wait, seconds: 10}
+  - {kind: close_ad, timeout: 10, optional: true}
+  - {kind: wait, seconds: 3}
+  - {kind: tap, resource_id: backButton, optional: true}
+  - {kind: wait, seconds: 2}
+  - {kind: tap, resource_id: dialogSecondary, optional: true}
+  - {kind: wait, seconds: 2}
+  - {kind: tap, resource_id: backButton, optional: true}
+  - {kind: wait_text, text: "AI Course", timeout: 10, optional: true}
+- event: roleplay_click
+  label: Conversation > A Long Flight
+  expect_params: {item: roleplay_daily_scenario_tap}
+  steps:
+  - {kind: launch}
+  - {kind: wait_text, text: "Continue with ads", optional: true, timeout: 25}
+  - {kind: tap, text: "Continue with ads", optional: true}
+  - {kind: wait, seconds: 10}
+  - {kind: close_ad, timeout: 15, optional: true}
+  - {kind: wait_text, text: "Continue", optional: true, timeout: 8}
+  - {kind: tap, resource_id: openContinue, optional: true}
+  - {kind: wait_text, text: "Not now", optional: true, timeout: 10}
+  - {kind: tap, text: "Not now", optional: true}
+  - {kind: tap, resource_id: closeButton, optional: true}
+  - {kind: wait_text, text: "AI Course", timeout: 20}
+  - {kind: tap, text: "Conversation"}
+  - {kind: wait, seconds: 3}
+  - {kind: tap, text: "A Long Flight", trigger: true}
+  - {kind: wait, seconds: 3}
+  - {kind: wait, seconds: 10}
+  - {kind: close_ad, timeout: 10, optional: true}
+- event: permission_request_voice_view
+  label: mic lần đầu trong scene
+  reset: {relaunch: false}
+  steps:
+  - {kind: tap, resource_id: micRing, trigger: true}
+  - {kind: wait, seconds: 3}
+  - {kind: allow, timeout: 5, optional: true}
+  - {kind: wait, seconds: 2}
+  - {kind: tap, resource_id: closeButton, optional: true}
+  - {kind: wait, seconds: 2}
+  - {kind: tap, resource_id: dialogSecondary, optional: true}
+  - {kind: wait, seconds: 2}
+  - {kind: tap, resource_id: backButton, optional: true}
+  - {kind: wait_text, text: "AI Course", timeout: 10, optional: true}
+# --- Practice speak ---
+- event: pspeak_lesson_scr
+  steps:
+  - {kind: launch}
+  - {kind: wait_text, text: "Continue with ads", optional: true, timeout: 25}
+  - {kind: tap, text: "Continue with ads", optional: true}
+  - {kind: wait, seconds: 10}
+  - {kind: close_ad, timeout: 15, optional: true}
+  - {kind: wait_text, text: "Continue", optional: true, timeout: 8}
+  - {kind: tap, resource_id: openContinue, optional: true}
+  - {kind: wait_text, text: "Not now", optional: true, timeout: 10}
+  - {kind: tap, text: "Not now", optional: true}
+  - {kind: tap, resource_id: closeButton, optional: true}
+  - {kind: wait_text, text: "AI Course", timeout: 20}
+  - {kind: tap, text: "Practice speak", trigger: true}
+  - {kind: wait, seconds: 3}
+  - {kind: wait, seconds: 10}
+  - {kind: close_ad, timeout: 10, optional: true}
+- event: pspeak_lesson_click_card
+  reset: {relaunch: false}
+  steps:
+  - {kind: tap, text: "Greetings & Casual Chat", trigger: true}
+  - {kind: wait, seconds: 3}
+- event: pspeak_quiz_click_speaker
+  reset: {relaunch: false}
+  steps:
+  - {kind: tap, resource_id: listenButton, trigger: true}
+  - {kind: wait, seconds: 3}
+- event: pspeak_quiz_click_back
+  reset: {relaunch: false}
+  steps:
+  - {kind: tap, resource_id: closeButton, trigger: true}
+  - {kind: wait, seconds: 2}
+  - {kind: tap, resource_id: dialogSecondary, optional: true}
+  - {kind: wait, seconds: 2}
+- event: pspeak_quiz_scr
+  reset: {relaunch: false}
+  steps:
+  - {kind: tap, text: "Eating at a Restaurant", trigger: true}
+  - {kind: wait, seconds: 3}
+  - {kind: tap, resource_id: closeButton, optional: true}
+  - {kind: wait, seconds: 2}
+  - {kind: tap, resource_id: dialogSecondary, optional: true}
+  - {kind: wait, seconds: 2}
+- event: pspeak_lesson_click_back
+  reset: {relaunch: false}
+  steps:
+  - {kind: tap, resource_id: backButton, trigger: true}
+  - {kind: wait, seconds: 2}
+  - {kind: key, text: KEYCODE_BACK, optional: true}
+  - {kind: wait_text, text: "AI Course", timeout: 10, optional: true}
+# --- My quiz (Vocabulary theo chu de) ---
+- event: vocab_click
+  label: My quiz > chủ đề Travel
+  expect_params: {item: vocab_click_topic}
+  steps:
+  - {kind: launch}
+  - {kind: wait_text, text: "Continue with ads", optional: true, timeout: 25}
+  - {kind: tap, text: "Continue with ads", optional: true}
+  - {kind: wait, seconds: 10}
+  - {kind: close_ad, timeout: 15, optional: true}
+  - {kind: wait_text, text: "Continue", optional: true, timeout: 8}
+  - {kind: tap, resource_id: openContinue, optional: true}
+  - {kind: wait_text, text: "Not now", optional: true, timeout: 10}
+  - {kind: tap, text: "Not now", optional: true}
+  - {kind: tap, resource_id: closeButton, optional: true}
+  - {kind: wait_text, text: "AI Course", timeout: 20}
+  - {kind: swipe, resource_id: homeScroll, direction: up}
+  - {kind: wait, seconds: 1}
+  - {kind: tap, text: "My quiz"}
+  - {kind: wait, seconds: 3}
+  - {kind: wait, seconds: 10}
+  - {kind: close_ad, timeout: 10}
+  - {kind: tap, text: "Travel", trigger: true}
+  - {kind: wait, seconds: 3}
+- event: vocab_view
+  label: Start quiz
+  reset: {relaunch: false}
+  steps:
+  - {kind: tap, resource_id: startQuizButton, trigger: true}
+  - {kind: wait, seconds: 3}
+  - {kind: key, text: KEYCODE_BACK, optional: true}
+  - {kind: wait, seconds: 2}
+  - {kind: tap, resource_id: closeButton, optional: true}
+  - {kind: key, text: KEYCODE_BACK, optional: true}
+  - {kind: wait, seconds: 2}
+  - {kind: key, text: KEYCODE_BACK, optional: true}
+  - {kind: wait_text, text: "AI Course", timeout: 10, optional: true}
+# --- My vocabulary + On tap flashcard ---
+- event: home_shortcut_click
+  label: My vocabulary
+  expect_params: {item: home_card_saved_words_tap}
+  steps:
+  - {kind: launch}
+  - {kind: wait_text, text: "Continue with ads", optional: true, timeout: 25}
+  - {kind: tap, text: "Continue with ads", optional: true}
+  - {kind: wait, seconds: 10}
+  - {kind: close_ad, timeout: 15, optional: true}
+  - {kind: wait_text, text: "Continue", optional: true, timeout: 8}
+  - {kind: tap, resource_id: openContinue, optional: true}
+  - {kind: wait_text, text: "Not now", optional: true, timeout: 10}
+  - {kind: tap, text: "Not now", optional: true}
+  - {kind: tap, resource_id: closeButton, optional: true}
+  - {kind: wait_text, text: "AI Course", timeout: 20}
+  - {kind: swipe, resource_id: homeScroll, direction: up}
+  - {kind: wait, seconds: 1}
+  - {kind: tap, text: "My vocabulary", trigger: true}
+  - {kind: wait, seconds: 3}
+  - {kind: wait, seconds: 10}
+  - {kind: close_ad, timeout: 10, optional: true}
+- event: vocab_action
+  label: lọc New words
+  expect_params: {item: vocab_filter_change}
+  reset: {relaunch: false}
+  steps:
+  - {kind: tap, resource_id: chipNewWords, trigger: true}
+  - {kind: wait, seconds: 2}
+- event: review_scr_view
+  label: Due today
+  reset: {relaunch: false}
+  steps:
+  - {kind: tap, resource_id: chipAll}
+  - {kind: wait, seconds: 1}
+  - {kind: tap, resource_id: dueText, trigger: true}
+  - {kind: wait, seconds: 3}
+- event: review_item_show
+  label: flashcard đầu
+  reset: {relaunch: false}
+  steps:
+  - {kind: wait_text, text: "DEFINITION", timeout: 5, trigger: true}
+  - {kind: wait, seconds: 1}
+- event: review_item_result
+  label: Next word
+  reset: {relaunch: false}
+  steps:
+  - {kind: tap, resource_id: nextButton, trigger: true}
+  - {kind: wait, seconds: 2}
+- event: review_completed
+  reset: {relaunch: false}
+  steps:
+  - {kind: tap, resource_id: nextButton}
+  - {kind: wait, seconds: 2}
+  - {kind: tap, resource_id: nextButton, trigger: true}
+  - {kind: wait, seconds: 3}
+  - {kind: tap, resource_id: backButton, optional: true}
+  - {kind: wait_text, text: "AI Course", timeout: 10, optional: true}
+# --- Lesson tab: hoc + mo khoa bang xu ---
+- event: lesson_started
+  label: Lesson tab > Vocabulary Greetings
+  steps:
+  - {kind: launch}
+  - {kind: wait_text, text: "Continue with ads", optional: true, timeout: 25}
+  - {kind: tap, text: "Continue with ads", optional: true}
+  - {kind: wait, seconds: 10}
+  - {kind: close_ad, timeout: 15, optional: true}
+  - {kind: wait_text, text: "Continue", optional: true, timeout: 8}
+  - {kind: tap, resource_id: openContinue, optional: true}
+  - {kind: wait_text, text: "Not now", optional: true, timeout: 10}
+  - {kind: tap, text: "Not now", optional: true}
+  - {kind: tap, resource_id: closeButton, optional: true}
+  - {kind: wait_text, text: "AI Course", timeout: 20}
+  - {kind: tap, resource_id: tabLabel, index: 2}
+  - {kind: wait, seconds: 3}
+  - {kind: tap, text: "Beginner"}
+  - {kind: wait, seconds: 1}
+  - {kind: tap, resource_id: node1Start, trigger: true}
+  - {kind: wait, seconds: 3}
+  - {kind: wait, seconds: 10}
+  - {kind: close_ad, timeout: 10, optional: true}
+- event: lesson_click_answer
+  reset: {relaunch: false}
+  steps:
+  - {kind: tap, resource_id: optionText0, trigger: true}
+  - {kind: wait, seconds: 1}
+- event: lesson_click_check_answer
+  reset: {relaunch: false}
+  steps:
+  - {kind: tap, resource_id: btnCheckAnswer, trigger: true}
+  - {kind: wait, seconds: 2}
+# optionText0 cua cau "hello" la dap an sai -> popup Oops
+- event: lesson_wrong_click_retry
+  reset: {relaunch: false}
+  steps:
+  - {kind: tap, text: "Try again", trigger: true}
+  - {kind: wait, seconds: 2}
+- event: lesson_click_speaker
+  label: loa trong câu hỏi
+  reset: {relaunch: false}
+  steps:
+  - {kind: tap, resource_id: wordText, trigger: true}
+  - {kind: wait, seconds: 2}
+- event: lesson_correct_click_continue
+  reset: {relaunch: false}
+  steps:
+  - {kind: tap, text: "A word of greeting you say when you meet a person."}
+  - {kind: tap, resource_id: btnCheckAnswer}
+  - {kind: wait, seconds: 2}
+  - {kind: tap, text: "Continue", trigger: true}
+  - {kind: wait, seconds: 2}
+- event: lesson_wrong_click_skip
+  label: câu 2 trả lời sai > Skip
+  reset: {relaunch: false}
+  steps:
+  - {kind: tap, resource_id: optionText0}
+  - {kind: tap, resource_id: btnCheckAnswer}
+  - {kind: wait, seconds: 2}
+  - {kind: tap, text: "Skip", trigger: true}
+  - {kind: wait, seconds: 2}
+- event: lesson_question_scr
+  label: câu tiếp theo hiện
+  after_event: lesson_click_check_answer
+  max_delay_ms: 10000
+  reset: {relaunch: false}
+  steps:
+  - {kind: tap, resource_id: optionText0}
+  - {kind: tap, resource_id: btnCheckAnswer}
+  - {kind: wait, seconds: 2}
+  - {kind: wait_text, text: "Skip", optional: true, timeout: 3}
+  - {kind: tap, text: "Skip", optional: true}
+  - {kind: tap, text: "Continue", optional: true}
+  - {kind: wait, seconds: 3}
+- event: lesson_abandoned
+  label: X giữa bài
+  reset: {relaunch: false}
+  steps:
+  - {kind: tap, resource_id: btnClose, trigger: true}
+  - {kind: wait, seconds: 2}
+  - {kind: tap, resource_id: dialogSecondary, optional: true}
+  - {kind: wait, seconds: 3}
+- event: lesson_result_next_click
+  label: xong bài Vocabulary > Continue learning
+  reset: {relaunch: false}
+  steps:
+  - {kind: tap, resource_id: node1Start}
+  - {kind: wait, seconds: 10}
+  - {kind: close_ad, timeout: 10}
+  - {kind: tap, resource_id: optionText0}
+  - {kind: tap, resource_id: btnCheckAnswer}
+  - {kind: wait, seconds: 2}
+  - {kind: tap, text: "Skip", optional: true, timeout: 3}
+  - {kind: tap, text: "Continue", optional: true, timeout: 3}
+  - {kind: wait, seconds: 2}
+  - {kind: tap, resource_id: optionText0}
+  - {kind: tap, resource_id: btnCheckAnswer}
+  - {kind: wait, seconds: 2}
+  - {kind: tap, text: "Skip", optional: true, timeout: 3}
+  - {kind: tap, text: "Continue", optional: true, timeout: 3}
+  - {kind: wait, seconds: 2}
+  - {kind: tap, resource_id: optionText0}
+  - {kind: tap, resource_id: btnCheckAnswer}
+  - {kind: wait, seconds: 2}
+  - {kind: tap, text: "Skip", optional: true, timeout: 3}
+  - {kind: tap, text: "Continue", optional: true, timeout: 3}
+  - {kind: wait, seconds: 2}
+  - {kind: tap, resource_id: optionText0}
+  - {kind: tap, resource_id: btnCheckAnswer}
+  - {kind: wait, seconds: 2}
+  - {kind: tap, text: "Skip", optional: true, timeout: 3}
+  - {kind: tap, text: "Continue", optional: true, timeout: 3}
+  - {kind: wait, seconds: 2}
+  - {kind: tap, resource_id: optionText0}
+  - {kind: tap, resource_id: btnCheckAnswer}
+  - {kind: wait, seconds: 2}
+  - {kind: tap, text: "Skip", optional: true, timeout: 3}
+  - {kind: tap, text: "Continue", optional: true, timeout: 3}
+  - {kind: wait, seconds: 2}
+  - {kind: wait_text, text: "Continue learning", timeout: 10}
+  - {kind: tap, resource_id: continueButton, trigger: true}
+  - {kind: wait, seconds: 3}
+- event: unlock_popup_view
+  label: bài Translation (khoá)
+  reset: {relaunch: false}
+  steps:
+  - {kind: tap, text: "Translation", trigger: true}
+  - {kind: wait, seconds: 2}
+- event: unlock_close
+  label: Maybe later
+  reset: {relaunch: false}
+  steps:
+  - {kind: tap, resource_id: dialogSecondary, trigger: true}
+  - {kind: wait, seconds: 2}
+- event: unlock_click_ads
+  label: Unlock lesson (3 xu)
+  reset: {relaunch: false}
+  steps:
+  - {kind: tap, text: "Translation"}
+  - {kind: wait, seconds: 2}
+  - {kind: tap, resource_id: dialogPrimary, trigger: true}
+  - {kind: wait, seconds: 3}
+  - {kind: wait, seconds: 10}
+  - {kind: close_ad, timeout: 10, optional: true}
+  - {kind: tap, resource_id: btnClose, optional: true}
+  - {kind: wait, seconds: 2}
+  - {kind: tap, resource_id: dialogSecondary, optional: true}
+  - {kind: wait, seconds: 2}
+# --- Video ---
+- event: video_lesson_view
+  label: mở bài video đầu
+  max_delay_ms: 15000
+  steps:
+  - {kind: launch}
+  - {kind: wait_text, text: "Continue with ads", optional: true, timeout: 25}
+  - {kind: tap, text: "Continue with ads", optional: true}
+  - {kind: wait, seconds: 10}
+  - {kind: close_ad, timeout: 15, optional: true}
+  - {kind: wait_text, text: "Continue", optional: true, timeout: 8}
+  - {kind: tap, resource_id: openContinue, optional: true}
+  - {kind: wait_text, text: "Not now", optional: true, timeout: 10}
+  - {kind: tap, text: "Not now", optional: true}
+  - {kind: tap, resource_id: closeButton, optional: true}
+  - {kind: wait_text, text: "AI Course", timeout: 20}
+  - {kind: tap, resource_id: tabLabel, index: 1}
+  - {kind: wait, seconds: 3}
+  - {kind: tap, resource_id: startButton, trigger: true}
+  - {kind: wait, seconds: 3}
+  - {kind: wait, seconds: 10}
+  - {kind: close_ad, timeout: 10, optional: true}
+  - {kind: wait, seconds: 2}
+- event: saved_word_add
+  label: chip từ > Save to My Words
+  reset: {relaunch: false}
+  steps:
+  - {kind: tap, text: "+ meet"}
+  - {kind: wait, seconds: 2}
+  - {kind: tap, resource_id: saveButton, trigger: true}
+  - {kind: wait, seconds: 2}
+- event: video_lesson_click
+  label: Listen trong sheet từ
+  expect_params: {item: video_word_listen_click}
+  reset: {relaunch: false}
+  steps:
+  - {kind: tap, text: "Listen", trigger: true}
+  - {kind: wait, seconds: 2}
+- event: video_lesson_action
+  label: đóng sheet từ
+  expect_params: {item: video_word_sheet_close}
+  reset: {relaunch: false}
+  steps:
+  - {kind: key, text: KEYCODE_BACK, trigger: true}
+  - {kind: wait, seconds: 2}
+  - {kind: tap, resource_id: backButton, optional: true}
+  - {kind: wait, seconds: 3}
+  - {kind: tap, resource_id: tabLabel, index: 0, optional: true}
+  - {kind: wait, seconds: 3}
+# --- Quang cao ---
+- event: paid_ad_impression_value
+  label: inter khi mở AI Course
+  max_delay_ms: 10000
+  steps:
+  - {kind: launch}
+  - {kind: wait_text, text: "Continue with ads", optional: true, timeout: 25}
+  - {kind: tap, text: "Continue with ads", optional: true}
+  - {kind: wait, seconds: 10}
+  - {kind: close_ad, timeout: 15, optional: true}
+  - {kind: wait_text, text: "Continue", optional: true, timeout: 8}
+  - {kind: tap, resource_id: openContinue, optional: true}
+  - {kind: wait_text, text: "Not now", optional: true, timeout: 10}
+  - {kind: tap, text: "Not now", optional: true}
+  - {kind: tap, resource_id: closeButton, optional: true}
+  - {kind: wait_text, text: "AI Course", timeout: 20}
+  - {kind: tap, text: "AI Course", trigger: true}
+  - {kind: wait, seconds: 6}
+  - {kind: wait, seconds: 10}
+  - {kind: close_ad, timeout: 10, optional: true}
+  - {kind: key, text: KEYCODE_BACK, optional: true}
+  - {kind: wait, seconds: 2}
+- event: track_ad_request
+  label: mở Roleplay
+  max_delay_ms: 10000
+  reset: {relaunch: false}
+  steps:
+  - {kind: tap, text: "Roleplay", trigger: true}
+  - {kind: wait, seconds: 5}
+  - {kind: close_ad, timeout: 5, optional: true}
+  - {kind: key, text: KEYCODE_BACK, optional: true}
+  - {kind: wait, seconds: 2}
+- event: track_ad_matched_request
+  label: mở Conversation
+  max_delay_ms: 10000
+  reset: {relaunch: false}
+  steps:
+  - {kind: tap, text: "Conversation", trigger: true}
+  - {kind: wait, seconds: 5}
+  - {kind: close_ad, timeout: 5, optional: true}
+  - {kind: key, text: KEYCODE_BACK, optional: true}
+  - {kind: wait, seconds: 2}
+- event: ad_load
+  label: mở Roleplay
+  max_delay_ms: 10000
+  reset: {relaunch: false}
+  steps:
+  - {kind: tap, text: "Roleplay", trigger: true}
+  - {kind: wait, seconds: 5}
+  - {kind: close_ad, timeout: 5, optional: true}
+  - {kind: key, text: KEYCODE_BACK, optional: true}
+  - {kind: wait, seconds: 2}
+# ad_show chi ban khi inter hien (ad_format=interstitial). Cho 30s cho qua gioi
+# han tan suat inter roi moi mo AI Course.
+- event: ad_show
+  label: inter khi mở AI Course sau 30s
+  max_delay_ms: 15000
+  steps:
+  - {kind: launch}
+  - {kind: wait_text, text: "Continue with ads", optional: true, timeout: 25}
+  - {kind: tap, text: "Continue with ads", optional: true}
+  - {kind: wait, seconds: 10}
+  - {kind: close_ad, timeout: 15, optional: true}
+  - {kind: wait_text, text: "Continue", optional: true, timeout: 8}
+  - {kind: tap, resource_id: openContinue, optional: true}
+  - {kind: wait_text, text: "Not now", optional: true, timeout: 10}
+  - {kind: tap, text: "Not now", optional: true}
+  - {kind: wait_text, text: "See what", optional: true, timeout: 6}
+  - {kind: tap, resource_id: closeButton, optional: true}
+  - {kind: wait_text, text: "AI Course", timeout: 20}
+  - {kind: wait, seconds: 30}
+  - {kind: tap, text: "AI Course", trigger: true}
+  - {kind: wait, seconds: 12}
+  - {kind: close_ad, timeout: 10, optional: true}
+- event: ad_show_failed
+  label: tắt mạng rồi mở AI Course
+  max_delay_ms: 10000
+  reset: {relaunch: false}
+  steps:
+  - {kind: network, state: "off"}
+  - {kind: tap, text: "AI Course", trigger: true}
+  - {kind: wait, seconds: 6}
+  - {kind: network, state: "on", optional: true}
+  - {kind: close_ad, timeout: 5, optional: true}
+  - {kind: key, text: KEYCODE_BACK, optional: true}
+  - {kind: wait, seconds: 2}
+
+# =================== Chay le sau pm clear (cai moi) ===================
+# Ba event duoi ban cung cu bam Start learning cua Survey, chi mot lan moi lan
+# cai. Luot day du khong cham duoc (onboarding_question_answered da dung cu bam
+# do) -> moi case chay rieng: pm clear roi `--case "<nhan>"`.
+- event: onboarding_screen_exit
+  label: Survey > Start learning (cài mới, chạy lẻ)
+  steps:
+  - {kind: launch}
+  - {kind: wait, seconds: 8}
+  - {kind: close_ad, timeout: 25}
+  - {kind: tap, text: "English"}
+  - {kind: tap, text: "English (US)"}
+  - {kind: tap, resource_id: buttonLanguageNext}
+  - {kind: wait, seconds: 3}
+  - {kind: ve_home, optional: true, timeout: 240}
+  - {kind: wait_text, text: "Which language do you want to learn?", timeout: 30}
+  - {kind: tap, text: "English"}
+  - {kind: tap, resource_id: surveyStart, trigger: true}
+  - {kind: wait, seconds: 4}
+- event: onboarding_completed
+  label: Survey > Start learning (cài mới, chạy lẻ 2)
+  steps:
+  - {kind: launch}
+  - {kind: wait, seconds: 8}
+  - {kind: close_ad, timeout: 25}
+  - {kind: tap, text: "English"}
+  - {kind: tap, text: "English (US)"}
+  - {kind: tap, resource_id: buttonLanguageNext}
+  - {kind: wait, seconds: 3}
+  - {kind: ve_home, optional: true, timeout: 240}
+  - {kind: wait_text, text: "Which language do you want to learn?", timeout: 30}
+  - {kind: tap, text: "English"}
+  - {kind: tap, resource_id: surveyStart, trigger: true}
+  - {kind: wait, seconds: 4}
+# Bai dau doi user: ngay sau case onboarding cai moi ben tren (cung luot pm clear).
+# Lam bai Lesson tab vi bai AI Course can server chat (28/11 bao Server error).
+- event: first_lesson_started
+  label: bài Say Hi (Practice) - bài đầu đời
+  reset: {relaunch: false}
+  steps:
+  - {kind: wait, seconds: 10}
+  - {kind: close_ad, timeout: 10, optional: true}
+  - {kind: wait_text, text: "Not now", optional: true, timeout: 10}
+  - {kind: tap, text: "Not now", optional: true}
+  - {kind: tap, resource_id: closeButton, optional: true}
+  - {kind: wait_text, text: "AI Course", timeout: 20}
+  - {kind: tap, resource_id: tabLabel, index: 2}
+  - {kind: wait, seconds: 3}
+  - {kind: tap, resource_id: node1Start, trigger: true}
+  - {kind: wait, seconds: 5}
