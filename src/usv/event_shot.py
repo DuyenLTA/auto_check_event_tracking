@@ -38,6 +38,9 @@ _SCREEN_CLASS = re.compile(r"ga_screen_class\(_sc\)=(?P<v>[^,}]+)")
 _TIME = re.compile(r"^(?P<ts>\d{2}-\d{2} \d{2}:\d{2}:\d{2}\.\d{3})")
 
 
+_BACKGROUND_TASKS: set[asyncio.Task] = set()
+
+
 @dataclass(frozen=True, slots=True)
 class Shot:
     """Mot tam anh chup vi mot event."""
@@ -146,4 +149,8 @@ async def chup_neu_can(client, recording, line: str) -> None:
         finally:
             recording.shot_busy = False
 
-    asyncio.create_task(chay())
+    # Event loop chi giu THAM CHIEU YEU toi task: khong giu thi task co the bi
+    # don truoc khi chup xong.
+    task = asyncio.create_task(chay())
+    _BACKGROUND_TASKS.add(task)
+    task.add_done_callback(_BACKGROUND_TASKS.discard)
