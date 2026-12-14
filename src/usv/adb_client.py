@@ -10,10 +10,11 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import re
 
 from .adb_appdata import AppDataMixin
 from .adb_input import InputMixin
-from .adb_logcat import LogcatMixin
+from .adb_logcat import LogcatMixin, _boc_nhay
 from .adb_foreground_parse import parse_current_focus, parse_top_activity
 from .adb_parsers import (
     AdbError, AdbTransportError, Device, check_package, check_serial, find_adb,
@@ -36,6 +37,11 @@ _TRANSPORT_HINTS = (
     "device not found", "device offline", "no devices", "device unauthorized",
     "protocol fault", "connection reset", "daemon not running",
 )
+
+
+# action: android.intent.action.VIEW; component: pkg/.Activity hoac pkg/pkg.Outer$Inner
+_INTENT_ACTION = re.compile(r"[A-Za-z0-9_.]{1,200}")
+_INTENT_COMPONENT = re.compile(r"[A-Za-z0-9_.]{1,200}/[A-Za-z0-9_.$]{1,200}")
 
 
 class AdbClient(LogcatMixin, InputMixin, AppDataMixin):
@@ -232,14 +238,22 @@ class AdbClient(LogcatMixin, InputMixin, AppDataMixin):
         co `reset-throttling`, khong co `start`, nen phai goi thang intent ma
         shortcut do khai (doc bang `dumpsys shortcut`).
 
-        Khong dung shell=True: tung doi so di rieng, `am` tu nhan.
+        Khong dung shell=True o phia host, nhung phia may `adb shell` van ghep
+        arg thanh mot dong lenh - nen validate va boc nhay.
         """
         check_serial(serial)
         if not action.strip():
             raise AdbError("Intent phải có `action`.")
-        args = ["-s", serial, "shell", "am", "start", "-a", action.strip()]
-        if component.strip():
-            args += ["-n", component.strip()]
+        action, component = action.strip(), component.strip()
+        if not _INTENT_ACTION.fullmatch(action):
+            raise AdbError(f"Intent `action` không hợp lệ: {action!r}")
+        if component and not _INTENT_COMPONENT.fullmatch(component):
+            raise AdbError(f"Intent `component` không hợp lệ: {component!r}")
+        # Kiem mau da chan ky tu la; van boc nhay vi `adb shell` ghep arg thanh
+        # mot dong lenh cho sh tren may.
+        args = ["-s", serial, "shell", "am", "start", "-a", _boc_nhay(action)]
+        if component:
+            args += ["-n", _boc_nhay(component)]
         out, err, _ = await self._run(*args)
         loi = f"{out}\n{err}"
         # `am start` in loi ra stdout nhung van tra exit code 0 - giong monkey.

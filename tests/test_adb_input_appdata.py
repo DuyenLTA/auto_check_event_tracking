@@ -73,7 +73,7 @@ def test_keyevent_ngoai_danh_sach_bi_tu_choi(name):
 def test_go_chu_doi_khoang_trang_thanh_phan_tram_s():
     fake = FakeRunner()
     run(fake.input_text("S1", "xin chao"))
-    assert fake.calls[0][-1] == "xin%schao"
+    assert fake.calls[0][-1] == "'xin%schao'"
 
 
 @pytest.mark.parametrize("text", ["co ' nhay", 'co " nhay'])

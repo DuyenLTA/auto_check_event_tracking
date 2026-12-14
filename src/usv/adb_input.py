@@ -8,6 +8,7 @@ Moi arg di rieng vao subprocess, va so duoc ep sang int truoc khi vao dong lenh.
 
 from __future__ import annotations
 
+from .adb_logcat import _boc_nhay
 from .adb_parsers import AdbError, check_serial
 
 # Ten keyevent cho phep. Danh sach trang thay vi chuoi tuy y: ten keyevent di
@@ -80,5 +81,8 @@ class InputMixin:
         check_serial(serial)
         if "'" in text or '"' in text:
             raise AdbError("Chuỗi gõ vào không được chứa dấu nháy.")
+        # `adb shell` ghep cac arg thanh MOT dong lenh cho sh tren may: khong boc
+        # nhay thi `;`, `&`, `|`, `$(...)` trong chu se chay nhu lenh that.
         await self._run(
-            "-s", serial, "shell", "input", "text", text.replace(" ", "%s"))
+            "-s", serial, "shell", "input", "text",
+            _boc_nhay(text.replace(" ", "%s")))
