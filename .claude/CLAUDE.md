@@ -59,9 +59,11 @@ phải copy lại tay sau mỗi lần sửa.
 ## Trạng thái git (18/09/2026)
 
 - `main` = `4ae2ee0`, **đã push, khớp `origin/main`**. Đã fast-forward 22 commit từ
-  remote `anduyen` (`github.com/LuuThiAnDuyen/check_event_track` — cùng root commit).
-- Remote: `origin` (DuyenLTA/auto_check_event_tracking), `anduyen`
-  (LuuThiAnDuyen/check_event_track), `archive` (DuyenLTA/ui-spec-verifier — history cũ).
+  một remote cũ (cùng root commit) — remote đó nay không còn dùng.
+- Remote: `origin` (DuyenLTA/auto_check_event_tracking), `archive`
+  (DuyenLTA/ui-spec-verifier — history cũ).
+- Code được publish lên Test-Chill/IAA-Tester, thư mục `iaa/check-event-tool`,
+  bằng git subtree.
 - Plan `plans/260908-1521-event-tracking-auto-verify/`: **cả 7 phase completed**.
 
 ## Lượt chấm thật đầu tiên (18/09/2026)
