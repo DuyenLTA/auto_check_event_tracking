@@ -92,27 +92,45 @@ class _Tables(HTMLParser):
         self._span = (1, 1)
 
 
+# Cot cua tung PARAM (khong phai cua ca event): o gop doc o day nghia "cac param
+# duoi deu mang kieu/gia tri nay", nen chu phai chay xuong. Cot Param (ten) khong
+# nam trong danh sach: lap ten se thanh khai trung param.
+_CARRY_HEADERS = {"paramdescription", "valuetype", "type", "value", "values",
+                  "valuedescription"}
+
+
+def _key(cell: str) -> str:
+    return "".join(ch for ch in cell.casefold() if ch.isalnum())
+
+
 def _grid(rows: list[list[tuple[str, int, int]]]) -> list[list[str]]:
     """Trai rowspan/colspan ra thanh luoi chu nhat.
 
-    O NOI TIEP CUA rowspan DE RONG, khong lap lai chu. Trong bang spec, o gop
-    doc mang nghia "van la event nay" - dung y het o Event_Name de trong o ban
-    TSV. Lap lai chu thi mot event bi dem thanh hai event trung ten.
+    O NOI TIEP CUA rowspan o cot cap EVENT (Event_Name, Screen, Triggered) DE
+    RONG, khong lap lai chu. Trong bang spec, o gop doc mang nghia "van la event
+    nay" - dung y het o Event_Name de trong o ban TSV. Lap lai chu thi mot event
+    bi dem thanh hai event trung ten.
 
-    `carry[cot] = con lai bao nhieu hang` - o rowspan phu xuong cac hang duoi,
-    va cac hang do khong khai lai o nao cho nhung cot ay.
+    O cot cap PARAM (Value Type, Value, ...) thi nguoc lai: chu chay xuong, neu
+    de rong thi param ke tiep mat kieu va thanh free-form (gia tri nao cung qua).
+
+    `carry[cot] = (con lai bao nhieu hang, chu)` - o rowspan phu xuong cac hang
+    duoi, va cac hang do khong khai lai o nao cho nhung cot ay.
     """
-    carry: dict[int, int] = {}
+    carry: dict[int, tuple[int, str]] = {}
     out: list[list[str]] = []
+    cont: list[list[bool]] = []
     for row in rows:
         line: list[str] = []
+        flags: list[bool] = []
         pos = 0
         queue = list(row)
-        while queue or any(left > 0 for left in carry.values()):
-            left = carry.get(pos, 0)
+        while queue or any(left > 0 for left, _ in carry.values()):
+            left, text = carry.get(pos, (0, ""))
             if left > 0:
-                line.append("")            # o noi tiep - xem docstring
-                carry[pos] = left - 1
+                line.append(text)
+                flags.append(True)
+                carry[pos] = (left - 1, text)
                 pos += 1
                 continue
             if not queue:
@@ -120,12 +138,30 @@ def _grid(rows: list[list[tuple[str, int, int]]]) -> list[list[str]]:
             text, rowspan, colspan = queue.pop(0)
             for _ in range(colspan):
                 line.append(text)
+                flags.append(False)
                 if rowspan > 1:
-                    carry[pos] = rowspan - 1
+                    carry[pos] = (rowspan - 1, text)
                 pos += 1
         out.append(line)
+        cont.append(flags)
     width = max((len(r) for r in out), default=0)
-    return [r + [""] * (width - len(r)) for r in out]
+    grid = [r + [""] * (width - len(r)) for r in out]
+    keep = _carry_columns(grid)
+    for r, flags in enumerate(cont):
+        for c, is_cont in enumerate(flags):
+            if is_cont and c not in keep:
+                grid[r][c] = ""
+    return grid
+
+
+def _carry_columns(grid: list[list[str]]) -> set[int]:
+    """Cot param-level theo header (hang 1 hoac 2). Khong thay header spec thi
+    khong cot nao chay chu - giu hanh vi cu cho bang la."""
+    for row in grid[:2]:
+        keys = [_key(cell) for cell in row]
+        if all(marker in keys for marker in _MARKERS):
+            return {i for i, k in enumerate(keys) if k in _CARRY_HEADERS}
+    return set()
 
 
 def tables_of(page_html: str) -> list[list[list[str]]]:

@@ -24,8 +24,9 @@ KIEM KIEU MOT CHIEU - gioi han that cua logcat, khong phai luoi:
 from __future__ import annotations
 
 import re
+from dataclasses import replace
 
-from ..check_models import CheckResult, Verdict
+from ..check_models import FAIL_VERDICTS, CheckResult, Verdict
 from ..event_spec_models import SpecEvent, SpecParam, SpecSheet
 from ..event_system_params import global_params
 from ..event_window import Window
@@ -51,35 +52,67 @@ def run(spec: SpecSheet, windows: tuple[Window, ...], config,
     # Nhung app KHONG HE CHAY thi khac: event bat duoc la cua app khac, nen
     # param cua chung cung khong noi gi ve app duoi test. Im lang o day, de
     # check presence noi mot lan cho ro - xem event_presence.
-    if not app_seen_running:
-        return []
     setting = config.checks.get("event_params")
     options = setting.options if setting else {}
     catch_extra = bool(options.get("param_extra", True))
     use_heuristic = bool(options.get("global_param_heuristic", False))
 
     globals_seen = _globals(windows) if use_heuristic else frozenset()
-    known = {e.name: e for e in spec.events}
+    # Cung ten event co the nam o nhieu hang spec (khac man hinh). Buoc chi mang
+    # ten event + nhan case, khong mang hang spec nao, nen khong suy ra duoc hang
+    # nao ung voi buoc nao: giu CA cac hang, roi lay hang app khop nhat.
+    known: dict[str, list[SpecEvent]] = {}
+    for e in spec.events:
+        known.setdefault(e.name, []).append(e)
     out: list[CheckResult] = []
 
     for window in windows:
-        event = known.get(window.spec_event)
-        if event is None:
+        rows = known.get(window.spec_event)
+        if not rows or not window.flag("app_seen", app_seen_running):
             continue
-        for observed in window.named(event.name)[:1]:   # lan ban dau tien
-            if observed.truncated:
-                out.append(CheckResult(
-                    element=event.name, check="event_params",
-                    verdict=Verdict.NOT_VERIFIABLE,
-                    message=("Dòng log bị logcat cắt mất phần cuối (trần payload "
-                             "4068 B) nên danh sách param không đầy đủ — không "
-                             "kết luận được là app thiếu param."),
-                ))
-                continue
-            out.extend(_check_params(event, observed.params, catch_extra,
-                                     globals_seen, window.expect_params,
-                                     observed.param_types))
+        firings = window.named(window.spec_event)
+        if not firings:
+            continue
+        # Cham TUNG lan ban trong buoc, lay lan te nhat: chi cham lan dau thi
+        # lan ban thu hai gui thieu/sai param se lot luoi.
+        graded = [_grade_firing(rows, o, catch_extra, globals_seen,
+                                window.expect_params) for o in firings]
+        worst = max(range(len(graded)), key=lambda i: _badness(graded[i]))
+        chosen = graded[worst]
+        if len(firings) > 1 and _badness(chosen)[0] > 0:
+            chosen = _tag_firing(chosen, worst, len(firings),
+                                 firings[worst].timestamp)
+        out.extend(chosen)
     return out
+
+
+def _grade_firing(rows: list[SpecEvent], observed, catch_extra: bool,
+                  globals_seen: frozenset[str],
+                  expect: dict[str, str]) -> list[CheckResult]:
+    if observed.truncated:
+        return [CheckResult(
+            element=rows[0].name, check="event_params",
+            verdict=Verdict.NOT_VERIFIABLE,
+            message=("Dòng log bị logcat cắt mất phần cuối (trần payload "
+                     "4068 B) nên danh sách param không đầy đủ — không "
+                     "kết luận được là app thiếu param."),
+        )]
+    candidates = [_check_params(row, observed.params, catch_extra, globals_seen,
+                                expect, observed.param_types) for row in rows]
+    return min(candidates, key=_badness)       # hang spec khop nhat; hoa -> hang dau
+
+
+def _badness(results: list[CheckResult]) -> tuple[int, int]:
+    return (sum(r.verdict in FAIL_VERDICTS for r in results),
+            sum(r.verdict is Verdict.NOT_VERIFIABLE for r in results))
+
+
+def _tag_firing(results: list[CheckResult], index: int, total: int,
+                stamp: str) -> list[CheckResult]:
+    """Ghi ro lan ban nao sai, de nguoi doc khong tuong la lan dau."""
+    prefix = f"[lần bắn thứ {index + 1}/{total}, lúc {stamp}] "
+    return [replace(r, message=prefix + r.message) if r.verdict in FAIL_VERDICTS
+            else r for r in results]
 
 
 def _check_params(event: SpecEvent, got: dict[str, str], catch_extra: bool,

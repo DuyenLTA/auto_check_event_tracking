@@ -12,9 +12,9 @@ co `near_edge` de report noi ra, tester tu phan.
 
 from __future__ import annotations
 
-import re
 from dataclasses import dataclass, field, replace
 
+from .event_clock import to_ms
 from .fa_event_parse import Marker, ObservedEvent, parse_log
 
 # Nhan moc: "<ten event spec> | <van xuoi cot Triggered>".
@@ -26,7 +26,6 @@ TAP_PREFIX = "@bấm "
 # Event cach bien duoi nguong nay -> ghi chu "sat bien". 250ms la SO DOAN, chua
 # do tren phien that; giu nho de it gan co oan, va bao ra chu khong tu xu ly.
 EDGE_MS = 250.0
-_TS = re.compile(r"^(\d{2})-(\d{2}) (\d{2}):(\d{2}):(\d{2})\.(\d{3})$")
 
 
 def mark_label(spec_event: str, note: str = "") -> str:
@@ -37,19 +36,6 @@ def mark_label(spec_event: str, note: str = "") -> str:
 def split_label(label: str) -> tuple[str, str]:
     spec_event, _, note = (label or "").partition(_SEP)
     return spec_event.strip(), note.strip()
-
-
-def to_ms(timestamp: str) -> float | None:
-    """'09-08 15:40:26.202' -> mili-giay trong nam. So sanh va tru duoc.
-
-    Khong dung datetime: log khong co nam, va ta chi can HIEU giua hai moc trong
-    cung mot phien ghi (vai phut).
-    """
-    match = _TS.match((timestamp or "").strip())
-    if not match:
-        return None
-    month, day, hour, minute, second, milli = (int(g) for g in match.groups())
-    return ((((month * 31 + day) * 24 + hour) * 60 + minute) * 60 + second) * 1000.0 + milli
 
 
 @dataclass(frozen=True, slots=True)
@@ -73,6 +59,18 @@ class Window:
     tap_step: str = ""
     # Nguong tre toi da case khai rieng (flow `max_delay_ms`); None = mac dinh.
     max_delay_ms: float | None = None
+    # Log phien (mot lan chay) cua cua so nay + co chat luong cua RIENG log do.
+    # Chi dat khi gop `--base`: cua so cu khong duoc chiu co cua luot moi (luot
+    # moi co the chet stream, cua so cu thi khong). None = dung co cap luot chay.
+    source: str = ""
+    fa_silent: bool | None = None
+    stream_died: bool | None = None
+    app_seen: bool | None = None
+
+    def flag(self, name: str, run_value: bool) -> bool:
+        """Co chat luong cua cua so nay, roi moi toi co cap luot chay."""
+        own = getattr(self, name)
+        return run_value if own is None else own
 
     def named(self, name: str) -> tuple[ObservedEvent, ...]:
         return tuple(e for e in self.events if e.name == name and e.from_app)
@@ -108,7 +106,7 @@ def _edge_names(events: list[ObservedEvent], start: float | None,
                 end: float | None) -> tuple[str, ...]:
     out = []
     for event in events:
-        stamp = to_ms(event.timestamp)
+        stamp = to_ms(event.timestamp, start if start is not None else end)
         if stamp is None:
             continue
         if start is not None and abs(stamp - start) <= EDGE_MS:
@@ -141,16 +139,29 @@ def with_after_events(windows: tuple[Window, ...],
         if not ten:
             out.append(w)
             continue
-        dich = next((to_ms(e.timestamp) for e in w.app_events
+        dich = next((to_ms(e.timestamp, w.start_ms) for e in w.app_events
                      if e.name == w.spec_event), None)
         moc = None
         for e in w.app_events:
-            stamp = to_ms(e.timestamp)
+            stamp = to_ms(e.timestamp, w.start_ms)
             if e.name == ten and stamp is not None and (dich is None or stamp <= dich):
                 moc = stamp
         out.append(replace(w, tap_ms=moc if moc is not None else w.start_ms,
                            tap_step=AFTER_PREFIX + ten))
     return tuple(out)
+
+
+def _unrolled(timestamps: list[str]) -> list[float | None]:
+    """Gio theo THU TU FILE, moi gio so voi gio truoc no: qua giao thua (31/12 ->
+    01/01) thi gio nho di mot khoang lon, cong them mot nam cho phan sau."""
+    out: list[float | None] = []
+    prev: float | None = None
+    for stamp in timestamps:
+        value = to_ms(stamp, prev)
+        out.append(value)
+        if value is not None:
+            prev = value
+    return out
 
 
 def cut(events: list[ObservedEvent], markers: list[Marker]) -> tuple[Window, ...]:
@@ -161,7 +172,8 @@ def cut(events: list[ObservedEvent], markers: list[Marker]) -> tuple[Window, ...
         return ()
 
     bounds: list[tuple[Marker, float | None, float | None]] = []
-    stamps = [to_ms(m.timestamp) for m in markers]
+    stamps = _unrolled([m.timestamp for m in markers])
+    ref = next((x for x in stamps if x is not None), None)
     for i, marker in enumerate(markers):
         start = stamps[i]
         end = stamps[i + 1] if i + 1 < len(stamps) else None
@@ -171,7 +183,7 @@ def cut(events: list[ObservedEvent], markers: list[Marker]) -> tuple[Window, ...
     for marker, start, end in bounds:
         inside = []
         for event in events:
-            stamp = to_ms(event.timestamp)
+            stamp = to_ms(event.timestamp, ref)
             if stamp is None or start is None:
                 continue
             if stamp < start:
@@ -186,7 +198,7 @@ def cut(events: list[ObservedEvent], markers: list[Marker]) -> tuple[Window, ...
         # sau lan hai. Moc chi ghi khi da tim thay node, nen moc lap lai luon
         # la cu bam that.
         for tap in taps:
-            stamp = to_ms(tap.timestamp)
+            stamp = to_ms(tap.timestamp, ref)
             if stamp is None or start is None or stamp < start:
                 continue
             if end is not None and stamp >= end:
@@ -222,7 +234,7 @@ def whole_session(spec_events: tuple[str, ...],
     Va vi mot phien dai co the vao ra cung mot man nhieu lan, nguoi goi PHAI tat
     check ban trung o che do nay - xem CheckConfig.with_option.
     """
-    stamps = [to_ms(e.timestamp) for e in events if to_ms(e.timestamp) is not None]
+    stamps = [x for x in _unrolled([e.timestamp for e in events]) if x is not None]
     start = min(stamps) if stamps else None
     end = max(stamps) if stamps else None
     return tuple(

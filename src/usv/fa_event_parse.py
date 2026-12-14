@@ -27,6 +27,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, field
 
+from .event_clock import to_ms
 from .event_system_params import strip_system
 from .fa_upload_types import annotate
 
@@ -42,6 +43,10 @@ _MARKER = re.compile(r"/USV_MARK\s*\(\s*\d+\s*\):\s*(?P<label>.*?)\s*$")
 _TIME = re.compile(r"^(?P<ts>\d{2}-\d{2} \d{2}:\d{2}:\d{2}\.\d{3})")
 # Cat `, ` chi khi phia sau la mot `key=` -> gia tri chua dau phay khong bi vo.
 _SPLIT = re.compile(r",\s+(?=[A-Za-z_][\w.]*(?:\([^)]*\))?=)")
+# Dong FE: ten event nam ngay sau `Logging event (FE): `, khong lan voi param.
+_FE_NAME = re.compile(r"Logging event \(FE\): (?P<name>[^,]+)")
+# FE va FA-SVC la hai dong in cua CUNG mot event (khac process, lech gio vai ms).
+FE_DEDUPE_MS = 2000.0
 # Bo hau to ngoac: `session_start(_s)` -> `session_start`, `ga_screen_class(_sc)`.
 _SHORT = re.compile(r"\(.*\)$")
 
@@ -61,6 +66,11 @@ class ObservedEvent:
     # Kieu that tung param ('string'/'int'/'double') doc tu payload upload -
     # rong neu batch chua kip gui trong phien ghi. Xem fa_upload_types.
     param_types: dict[str, str] = field(default_factory=dict)
+    # True khi doc tu dong `Logging event (FE)` thay vi FA-SVC.
+    via_fe: bool = False
+    # Log phien nao sinh ra event nay. Rong = luot chay hien tai; chi dat khi gop
+    # `--base` de event cua luot cu khong lan sang cham case cua luot moi.
+    source: str = ""
 
     @property
     def from_app(self) -> bool:
@@ -94,11 +104,35 @@ def _timestamp(line: str) -> str:
     return match.group("ts") if match else ""
 
 
+def _split_top_level(body: str) -> list[str]:
+    """Cat theo `_SPLIT` nhung CHI o do sau ngoac 0: `items=[Bundle[{a=1, b=2}]]`
+    la mot param, khong phai hai. `last` luon la diem cat o do sau 0 nen moi lan
+    dem lai tu `last`."""
+    parts: list[str] = []
+    last = 0
+    for match in _SPLIT.finditer(body):
+        if _depth(body[last:match.start()]) <= 0:
+            parts.append(body[last:match.start()])
+            last = match.end()
+    parts.append(body[last:])
+    return parts
+
+
+def _depth(chunk: str) -> int:
+    depth = 0
+    for ch in chunk:
+        if ch in "[{":
+            depth += 1
+        elif ch in "]}":
+            depth -= 1
+    return depth
+
+
 def parse_params(body: str) -> dict[str, str]:
     out: dict[str, str] = {}
     if not body.strip():
         return out
-    for part in _SPLIT.split(body):
+    for part in _split_top_level(body):
         if "=" not in part:
             continue
         key, value = part.split("=", 1)
@@ -112,9 +146,11 @@ def parse_line(line: str) -> ObservedEvent | Marker | None:
         return Marker(label=marker.group("label"), timestamp=_timestamp(line))
 
     match = _SVC.search(line)
+    via_fe = False
     origin = match.group("origin") if match else ORIGIN_APP
     if match is None:
         match = _FE.search(line)
+        via_fe = match is not None
     if match is None:
         # Mo Bundle ma khong dong -> logcat cat mat duoi (tran payload 4068 B).
         # Tra ve event co co `truncated` thay vi None: neu bo im lang thi check
@@ -131,32 +167,62 @@ def parse_line(line: str) -> ObservedEvent | Marker | None:
     return ObservedEvent(
         name=_SHORT.sub("", match.group("name").strip()),
         origin=origin, params=strip_system(raw), raw_params=raw,
-        timestamp=_timestamp(line),
+        timestamp=_timestamp(line), via_fe=via_fe,
     )
 
 
 def _event_name_of_truncated(line: str) -> str:
-    match = re.search(r"name=([^,]+)", line)
+    # Dong FE: ten nam sau `Logging event (FE): `; `name=` o day se khop nham
+    # param nhu `placement_name=`.
+    match = _FE_NAME.search(line) or re.search(r"\bname=([^,]+)", line)
     return _SHORT.sub("", match.group(1).strip()) if match else ""
 
 
 def parse_log(text: str) -> tuple[list[ObservedEvent], list[Marker]]:
-    """Ca file log -> event + marker, da dedupe.
+    """Ca file log -> event + marker.
 
-    Dedupe theo (timestamp, name): tag `FA` va `FA-SVC` co the cung in mot event
-    o version SDK khac. Khong dedupe thi MOI event bao "ban 2 lan".
+    Moi dong FA-SVC la mot lan ban that: KHONG gop theo (gio, ten) vi hai lan
+    ban cung mili-giay la ban trung that can bao. Dong FE (tag FA, process khac,
+    gio lech) chi bi bo khi co dong FA-SVC cung ten + cung param trong
+    FE_DEDUPE_MS; neu log khong co dong FA-SVC nao thi giu het FE.
     """
-    events: list[ObservedEvent] = []
+    items: list[ObservedEvent] = []
     markers: list[Marker] = []
-    seen: set[tuple[str, str]] = set()
     for line in text.splitlines():
         item = parse_line(line)
         if isinstance(item, Marker):
             markers.append(item)
         elif isinstance(item, ObservedEvent):
-            key = (item.timestamp, item.name)
-            if key in seen:
-                continue
-            seen.add(key)
-            events.append(item)
-    return annotate(events, text), markers
+            items.append(item)
+    return annotate(_drop_fe_twins(items), text), markers
+
+
+def _drop_fe_twins(items: list[ObservedEvent]) -> list[ObservedEvent]:
+    svc = [e for e in items if not e.via_fe]
+    if not svc:
+        return items
+    by_name: dict[str, list[tuple[float, dict]]] = {}
+    for e in svc:
+        stamp = to_ms(e.timestamp)
+        if stamp is not None:
+            by_name.setdefault(e.name, []).append((stamp, e.raw_params))
+    out = []
+    for e in items:
+        if e.via_fe and _has_twin(e, by_name.get(e.name, ())):
+            continue
+        out.append(e)
+    return out
+
+
+def _has_twin(fe: ObservedEvent, candidates) -> bool:
+    stamp = to_ms(fe.timestamp)
+    if stamp is None:
+        return False
+    return any(abs(c_stamp - stamp) <= FE_DEDUPE_MS
+               and _same_params(fe.raw_params, c_params)
+               for c_stamp, c_params in candidates)
+
+
+def _same_params(fe: dict, svc: dict) -> bool:
+    """So tren cac param FE co: FE co the thieu param he thong (ga_*)."""
+    return all(svc.get(k) == v for k, v in fe.items())

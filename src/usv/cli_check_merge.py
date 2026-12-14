@@ -20,7 +20,7 @@ Case nao lay ban moi:
 from __future__ import annotations
 
 import json
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 from .event_flow_run import CaseResult
@@ -38,6 +38,10 @@ class Nguon:
     log: str
     text: str
     nhan: frozenset[str]
+    # Co chat luong cua RIENG log nay (khong dung chung giua cac luot gop).
+    fa_silent: bool = False
+    stream_died: bool = False
+    app_seen: bool = True
 
 
 @dataclass(frozen=True, slots=True)
@@ -63,13 +67,20 @@ def doc_base(path: Path) -> Base:
             text = Path(n["log"]).read_text(encoding="utf-8")
         except OSError as exc:
             raise MergeError(f"Không đọc được log của base {n['log']}: {exc}") from exc
-        nguon.append(Nguon(log=n["log"], text=text, nhan=frozenset(n["labels"])))
+        # Base cu chua ghi co theo nguon: lay co cap luot chay cua chinh no.
+        nguon.append(Nguon(
+            log=n["log"], text=text, nhan=frozenset(n["labels"]),
+            fa_silent=bool(n.get("fa_silent", payload.get("fa_silent", False))),
+            stream_died=bool(n.get("stream_died", payload.get("stream_died", False))),
+            app_seen=bool(n.get("app_seen", payload.get("app_seen", True)))))
     return Base(payload=payload, nguon=tuple(nguon))
 
 
 def sources(nguon: tuple[Nguon, ...]) -> list[dict]:
     """Ghi vao payload de luot sau dung lam base."""
-    return [{"log": n.log, "labels": sorted(n.nhan)} for n in nguon if n.nhan]
+    return [{"log": n.log, "labels": sorted(n.nhan), "fa_silent": n.fa_silent,
+             "stream_died": n.stream_died, "app_seen": n.app_seen}
+            for n in nguon if n.nhan]
 
 
 def case_base(base: Base, flow_cases: tuple) -> list[CaseResult]:
@@ -88,7 +99,8 @@ def case_base(base: Base, flow_cases: tuple) -> list[CaseResult]:
 
 def gop(base: Base, base_cases: list[CaseResult], moi_cases: list[CaseResult],
         moi_events: list, moi_windows: tuple, chon: set[str], flow_cases: tuple,
-        moi_log: str):
+        moi_log: str, *, moi_fa_silent: bool = False,
+        moi_stream_died: bool = False, moi_app_seen: bool = True):
     """Tra (cases, windows, session_events, so case lay moi, nguon moi).
 
     `chon`: nhan case khop --case. `moi_log`: duong dan log cua luot nay.
@@ -104,13 +116,26 @@ def gop(base: Base, base_cases: list[CaseResult], moi_cases: list[CaseResult],
     windows: list = []
     session: list = []
     nguon_ra: list[Nguon] = []
+    # Moi cua so + event mang `source` cua log no, va cua so mang co cua log do:
+    # luot moi chet stream / khong thay app khong duoc keo case cua base theo.
     for n in base.nguon:
         events, markers = parse_log(n.text)
         giu = n.nhan - lay_moi
-        windows.extend(w for w in cut(events, markers) if w.note in giu)
-        session.extend(events)
-        nguon_ra.append(Nguon(log=n.log, text="", nhan=frozenset(giu)))
-    windows.extend(w for w in moi_windows if w.note in lay_moi)
-    session.extend(moi_events)
-    nguon_ra.append(Nguon(log=moi_log, text="", nhan=frozenset(lay_moi)))
+        windows.extend(_gan_nguon(w, n.log, n.fa_silent, n.stream_died, n.app_seen)
+                       for w in cut(events, markers) if w.note in giu)
+        session.extend(replace(e, source=n.log) for e in events)
+        nguon_ra.append(replace(n, text="", nhan=frozenset(giu)))
+    windows.extend(_gan_nguon(w, moi_log, moi_fa_silent, moi_stream_died,
+                              moi_app_seen)
+                   for w in moi_windows if w.note in lay_moi)
+    session.extend(replace(e, source=moi_log) for e in moi_events)
+    nguon_ra.append(Nguon(log=moi_log, text="", nhan=frozenset(lay_moi),
+                          fa_silent=moi_fa_silent, stream_died=moi_stream_died,
+                          app_seen=moi_app_seen))
     return cases, tuple(windows), session, len(lay_moi), tuple(nguon_ra)
+
+
+def _gan_nguon(window, log: str, fa_silent: bool, stream_died: bool,
+               app_seen: bool):
+    return replace(window, source=log, fa_silent=fa_silent,
+                   stream_died=stream_died, app_seen=app_seen)

@@ -229,12 +229,17 @@ async def check(*, spec: SpecSheet, package: str, flow: Flow | None, adb,
     events, markers = parse_log(log_text)
     windows = cut(events, markers)
     session = list(events)
-    nguon = (cli_check_merge.Nguon(log=str(log_file), text="",
-                                   nhan=frozenset(c.case.label for c in cases)),)
+    nguon = (cli_check_merge.Nguon(
+        log=str(log_file), text="", nhan=frozenset(c.case.label for c in cases),
+        fa_silent=recording.fa_silent, stream_died=recording.stream_died,
+        app_seen=recording.app_seen),)
     if base is not None:
         cases, windows, session, so_moi, nguon = cli_check_merge.gop(
             base, cli_check_merge.case_base(base, tat_ca_case), cases, events,
-            windows, nhan_chon, tat_ca_case, str(log_file))
+            windows, nhan_chon, tat_ca_case, str(log_file),
+            moi_fa_silent=recording.fa_silent,
+            moi_stream_died=recording.stream_died,
+            moi_app_seen=recording.app_seen)
         say(f"[gộp] {so_moi} case lấy kết quả lượt này, {len(cases) - so_moi} "
             "case giữ kết quả lượt base")
     # Case lai hut VAN chen moc (moc chen truoc khi chay step), nen van sinh

@@ -18,6 +18,7 @@ from __future__ import annotations
 
 from ..check_models import CheckResult, Verdict
 from ..event_spec_models import SpecSheet
+from ..event_clock import to_ms
 from ..event_window import Window
 
 
@@ -33,7 +34,7 @@ def run(spec: SpecSheet, windows: tuple[Window, ...], config,
     for window in windows:
         by_event.setdefault(window.spec_event, []).append(window)
 
-    if not app_seen_running:
+    if not app_seen_running and all(w.app_seen is None for w in windows):
         # Phai chan o NGOAI cung, truoc ca nhanh "co thay event": log FA-SVC do
         # Google Play Services in ra, KHONG phai process cua app (do tren may:
         # PID app 4524, moi dong "Logging event:" mang PID 31649 =
@@ -50,7 +51,13 @@ def run(spec: SpecSheet, windows: tuple[Window, ...], config,
                      "tên package, và mở app SAU khi bấm Ghi."),
         ) for event in spec.events]
 
+    # Cung ten event o nhieu hang spec (khac man hinh) -> chi mot lan cham, khong
+    # in lap ket qua moi cua so theo so hang.
+    seen_names: set[str] = set()
     for event in spec.events:
+        if event.name in seen_names:
+            continue
+        seen_names.add(event.name)
         found = by_event.get(event.name, [])
         if not found:
             out.append(CheckResult(
@@ -66,10 +73,22 @@ def run(spec: SpecSheet, windows: tuple[Window, ...], config,
         for window in found:
             hits = window.named(event.name)
             label = _label(event.name, window, len(found))
+            # Gop `--base`: moi cua so mang co chat luong cua log no thuoc ve.
+            w_fa_silent = window.flag("fa_silent", fa_silent)
+            w_stream_died = window.flag("stream_died", stream_died)
+            if not window.flag("app_seen", app_seen_running):
+                out.append(CheckResult(
+                    element=label, check="event_presence",
+                    verdict=Verdict.NOT_VERIFIABLE, expected="event được bắn ra",
+                    message=("App dưới test không chạy lần nào trong phiên ghi "
+                             "của case này nên event bắt được là của app khác — "
+                             "không kết luận được. Kiểm lại tên package."),
+                ))
+                continue
             if not hits:
                 # fa_silent: khong doc duoc log Firebase thi khong the noi app
                 # thieu event. Phan biet hai chuyen nay la ly do R3 ton tai.
-                if stream_died:
+                if w_stream_died:
                     # Phien ghi chet giua duong (rut may/adb dut) nen phan sau
                     # khong duoc ghi. "Khong thay event" luc nay khong noi gi
                     # ve app. Dat TRUOC fa_silent: dut stream la ly do manh hon.
@@ -83,7 +102,7 @@ def run(spec: SpecSheet, windows: tuple[Window, ...], config,
                                  "event. Cắm lại máy và ghi lại."),
                     ))
                     continue
-                if fa_silent:
+                if w_fa_silent:
                     out.append(CheckResult(
                         element=label, check="event_presence",
                         verdict=Verdict.NOT_VERIFIABLE,
@@ -93,7 +112,8 @@ def run(spec: SpecSheet, windows: tuple[Window, ...], config,
                                  "Firebase, chứ không phải app thiếu event."),
                     ))
                     continue
-                ngoai = _ngoai_cua_so(event.name, session_events, window.expect_params)
+                ngoai = _ngoai_cua_so(event.name, session_events, window.expect_params,
+                                      windows, window.source)
                 if ngoai:
                     out.append(CheckResult(
                         element=label, check="event_presence",
@@ -162,8 +182,9 @@ def _gio(events) -> str:
     return ", ".join(stamps)
 
 
-def _ngoai_cua_so(name: str, session_events, expect: dict | None = None) -> str:
-    """Gio ma event ban trong CA PHIEN, khi cua so cua no khong chua lan nao.
+def _ngoai_cua_so(name: str, session_events, expect: dict | None = None,
+                  windows: tuple[Window, ...] = (), source: str = "") -> str:
+    """Gio ma event ban NGOAI moi cua so, khi cua so cua no khong chua lan nao.
 
     Vi sao khong bao FAIL: moc do TESTER bam, con event do APP ban - tool khong
     biet ai truoc ai sau. Da gap that: `daily_checkin_screen_view` ban ngay luc
@@ -172,16 +193,33 @@ def _ngoai_cua_so(name: str, session_events, expect: dict | None = None) -> str:
     thi cung app do PASS. Mot ket qua doi theo THU TU BAM NUT thi khong dung
     duoc, nen o day tra "chua ket luan" chu khong tra fail.
 
+    Chi tinh lan ban KHONG nam trong cua so nao: lan ban nam trong cua so cua
+    buoc khac la da duoc gan cho buoc do (vd `download` ban o Result thi buoc
+    History van thieu - khong duoc coi la "ban lech moc"). Chi tinh event cua
+    cung log phien (`source`), de log base khong cuu mot case chay lai.
+
     Lan ban mang param TRAI voi gia tri case doi hoi thi khong tinh: do la
     event cung ten cua luong KHAC, khong the la "lan ban lech moc" cua case
     nay. Do that 01/10 tren AIP922: case `picker_done` feature=video_edit bi
     treo "chua ket luan" chi vi `picker_done` feature=i2i_style o nhom khac.
     """
     want = expect or {}
+    spans = [(w.start_ms, w.end_ms) for w in windows if w.source == source]
+    ref = next((s for s, _ in spans if s is not None), None)
     hits = [e for e in session_events
             if e.name == name and getattr(e, "from_app", True)
+            and getattr(e, "source", "") == source
+            and not _trong_cua_so(e, spans, ref)
             and not _trai_ky_vong(e, want)]
     return f"{len(hits)} lần: {_gio(hits)}" if hits else ""
+
+
+def _trong_cua_so(event, spans, ref) -> bool:
+    stamp = to_ms(event.timestamp, ref)
+    if stamp is None:
+        return False
+    return any(start is not None and stamp >= start
+               and (end is None or stamp < end) for start, end in spans)
 
 
 def _trai_ky_vong(event, want: dict) -> bool:

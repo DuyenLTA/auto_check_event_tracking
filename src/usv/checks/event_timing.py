@@ -33,8 +33,6 @@ SAI_SO_MS = 150.0
 def run(spec: SpecSheet, windows: tuple[Window, ...], config, *,
         fa_silent: bool = False, stream_died: bool = False,
         app_seen_running: bool = True, session_events: tuple = ()) -> list[CheckResult]:
-    if not app_seen_running:
-        return []
     setting = config.checks.get("event_timing")
     options = setting.options if setting else {}
     click_ms = float(options.get("click_max_ms", 1500))
@@ -46,10 +44,12 @@ def run(spec: SpecSheet, windows: tuple[Window, ...], config, *,
     for window in windows:
         if window.spec_event not in known or window.tap_ms is None:
             continue
+        if not window.flag("app_seen", app_seen_running):
+            continue
         hits = window.named(window.spec_event)
         if not hits:
             continue                     # presence da bao thieu
-        stamp = to_ms(hits[0].timestamp)
+        stamp = to_ms(hits[0].timestamp, window.start_ms)
         if stamp is None:
             continue
         tre = stamp - window.tap_ms
