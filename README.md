@@ -149,6 +149,10 @@ vào `out/`.
 - Cắm nhiều máy mà không có `--serial` → dừng và liệt kê serial, **không chọn bừa**:
   chấm nhầm máy thì cả báo cáo nói về một máy không ai định kiểm.
 - Chưa có file flow → mọi event ra `NOT_TESTED` kèm "chưa có flow", **không** FAIL.
+- **Khoá máy suốt lượt** (`may_khoa.py`): `usv-check` giữ `out/.may-<serial>.lock` của repo rc-check (env `RC_CHECK_REPO`,
+  mặc định `~/Desktop/check_remote_config`) từ lúc chọn máy tới hết các lần chạy lại case hụt, cùng file khoá với bot rc-check. Máy đang có
+  lượt khác giữ → báo lỗi ngay (không chờ). Không thấy repo rc-check thì khoá trong `out/` của check-event (chỉ chặn được hai lượt
+  check-event với nhau).
 
 ### Chạy không cần Claude — `--khong-claude`
 

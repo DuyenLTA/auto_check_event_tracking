@@ -55,7 +55,8 @@ async def ve_home(serial: str, package: str, timeout: float = TIMEOUT_MAC_DINH, 
     if not lenh:
         raise AdbError("Không tìm thấy `rcr-sub` của rc-check (đặt RCR_SUB hoặc RC_CHECK_REPO) — "
                        "bước ve_home cần trình lái splash → Home của rc-check.")
-    # Khoá máy của rcr-sub nằm trong out_dir của check-event: không đụng khoá của bot rc-check đang giữ lượt.
+    # Cả lượt check đã giữ khoá máy (may_khoa) và đặt RCR_GIU_MAY: rcr-sub thấy cha giữ khoá nên không khoá lại.
+    # Chạy riêng lẻ (không qua usv-check) thì rcr-sub tự khoá trong out_dir này.
     p = await asyncio.create_subprocess_exec(
         lenh, "ve-home", "--serial", serial, "--package", package, "--out-dir", out_dir,
         stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE)

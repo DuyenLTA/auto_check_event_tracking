@@ -22,6 +22,14 @@ def _khong_gui_discord(monkeypatch):
     monkeypatch.delenv("DISCORD_WEBHOOK_URL", raising=False)
 
 
+@pytest.fixture(autouse=True)
+def _khong_cham_khoa_may_that(monkeypatch, tmp_path):
+    """Khoa may nam o out/ cua repo rc-check that: test khong duoc dung vao (bot dang chay co the giu)."""
+    monkeypatch.setenv("RC_CHECK_REPO", str(tmp_path / "khong-co-rc-check"))
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("USERPROFILE", str(tmp_path))
+
+
 @pytest.fixture
 def metrics() -> ScreenMetrics:
     return REAL_METRICS

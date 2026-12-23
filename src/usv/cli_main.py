@@ -15,14 +15,15 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import contextlib
 import json
 import sys
 import time
 from pathlib import Path
 
-from . import cli_chay_lai, cli_check, cli_check_merge, cli_spec_load, discord_notify
+from . import cli_chay_lai, cli_check, cli_check_merge, cli_spec_load, discord_notify, may_khoa
 from .run_message import build_run_message
-from .cli_device import CliError, make_client
+from .cli_device import CliError, make_client, pick_serial
 from .flow_yaml import Flow, FlowError, load as load_flow
 
 
@@ -109,33 +110,43 @@ def main(argv: list[str] | None = None) -> int:
         cli_check.say(f"[spec] {nguon}: {len(spec.events)} event")
         flow, flows_path = doc_flow(args.package, args.flows)
 
-        def mot_luot(chi_case: tuple[str, ...], base, chinh_xac: bool = False):
-            # Client moi cho moi asyncio.run: client cu co the giu tai nguyen
-            # cua event loop da dong.
-            return asyncio.run(cli_check.check(
-                spec=spec, package=args.package, flow=flow, adb=make_client(),
-                out_dir=Path(args.out), serial=args.serial, flows_path=flows_path,
-                chi_case=chi_case, base=base, khong_claude=args.khong_claude,
-                chinh_xac=chinh_xac))
+        # Chon may MOT lan roi giu khoa may suot ca luot (ke ca cac lan chay lai case hut), dung chung voi rc-check:
+        # khong thi bot / rc-check chen vao may luc check-event dang do event.
+        serial = asyncio.run(pick_serial(make_client(), args.serial))
+        khoa = contextlib.ExitStack()
+        try:
+            khoa.enter_context(may_khoa.giu_may_ca_luot(serial, Path(args.out)))
+        except BlockingIOError as exc:
+            raise CliError(f"Máy {serial} đang có lượt khác (rc-check hoặc check-event) giữ máy — "
+                           f"chạy lại khi máy rảnh. {exc}") from exc
+        with khoa:
+            def mot_luot(chi_case: tuple[str, ...], base, chinh_xac: bool = False):
+                # Client moi cho moi asyncio.run: client cu co the giu tai nguyen
+                # cua event loop da dong.
+                return asyncio.run(cli_check.check(
+                    spec=spec, package=args.package, flow=flow, adb=make_client(),
+                    out_dir=Path(args.out), serial=serial, flows_path=flows_path,
+                    chi_case=chi_case, base=base, khong_claude=args.khong_claude,
+                    chinh_xac=chinh_xac))
 
-        payload = mot_luot(tuple(args.case), cli_check_merge.doc_base(Path(args.base))
-                           if args.base else None)
-        so_lan = args.tu_chay_lai if args.tu_chay_lai is not None else (
-            1 if args.khong_claude else 0)
-        for lan in range(1, max(so_lan, 0) + 1):
-            hut = cli_chay_lai.case_hut(payload)
-            if not hut:
-                break
-            cli_check.say(f"[chạy lại {lan}/{so_lan}] {len(hut)} case hụt: "
-                          + " | ".join(hut))
-            try:
-                base = cli_check_merge.doc_base(cli_chay_lai.ghi_base(payload))
-                payload = mot_luot(hut, base, chinh_xac=True)
-            except (CliError, cli_check_merge.MergeError, OSError) as exc:
-                # Lan chay lai hong (rut cap, may khoa sau 30 phut) khong duoc
-                # lam mat ket qua cua luot day du da co: giu payload truoc do.
-                cli_check.say(f"[chạy lại {lan}/{so_lan}] bỏ dở, giữ kết quả lượt trước: {exc}")
-                break
+            payload = mot_luot(tuple(args.case), cli_check_merge.doc_base(Path(args.base))
+                               if args.base else None)
+            so_lan = args.tu_chay_lai if args.tu_chay_lai is not None else (
+                1 if args.khong_claude else 0)
+            for lan in range(1, max(so_lan, 0) + 1):
+                hut = cli_chay_lai.case_hut(payload)
+                if not hut:
+                    break
+                cli_check.say(f"[chạy lại {lan}/{so_lan}] {len(hut)} case hụt: "
+                              + " | ".join(hut))
+                try:
+                    base = cli_check_merge.doc_base(cli_chay_lai.ghi_base(payload))
+                    payload = mot_luot(hut, base, chinh_xac=True)
+                except (CliError, cli_check_merge.MergeError, OSError) as exc:
+                    # Lan chay lai hong (rut cap, may khoa sau 30 phut) khong duoc
+                    # lam mat ket qua cua luot day du da co: giu payload truoc do.
+                    cli_check.say(f"[chạy lại {lan}/{so_lan}] bỏ dở, giữ kết quả lượt trước: {exc}")
+                    break
     except (CliError, cli_spec_load.SpecLoadError, cli_check_merge.MergeError) as exc:
         cli_check.say(f"Lỗi: {exc}")
         return 1

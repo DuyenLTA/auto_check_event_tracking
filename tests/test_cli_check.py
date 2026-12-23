@@ -483,3 +483,56 @@ def test_discord_hong_khong_lam_hong_stdout_mot_dong_JSON(adb, tmp_path, monkeyp
     assert len(out.out.strip().splitlines()) == 1, out.out
     assert "duration_s" in json.loads(out.out)
     assert "discord:" in out.err
+
+
+def _spec_va_flow(tmp_path):
+    spec_file = tmp_path / "spec.tsv"
+    spec_file.write_text(SPEC_TSV, encoding="utf-8")
+    flow_file = tmp_path / "flow.yaml"
+    flow_file.write_text(
+        f"package: {PACKAGE}\ncases:\n  - event: rating_placement_viewed\n    label: tai home\n"
+        "    expect_params: {placement_name: home}\n    steps:\n      - {kind: tap, resource_id: btnHome}\n",
+        encoding="utf-8")
+    return spec_file, flow_file
+
+
+def test_giu_khoa_may_suot_luot_cham(adb, tmp_path, monkeypatch):
+    """Khoa phai con giu luc `check` chay (khong chi luc ve_home): rc-check/bot khong duoc chen vao giua luot."""
+    from usv import may_khoa
+    khoa = tmp_path / "khoa"
+    monkeypatch.setattr(may_khoa, "thu_muc_khoa", lambda own: khoa)
+    spec_file, flow_file = _spec_va_flow(tmp_path)
+    monkeypatch.setattr(cli_main, "make_client", lambda: adb)
+    thay = []
+    goc = cli_check.check
+
+    async def check_do_khoa(**kw):
+        try:
+            with may_khoa.giu_may(may_khoa.khoa_may(khoa, kw["serial"])):
+                thay.append("rong")
+        except BlockingIOError:
+            thay.append("dang_khoa")
+        return await goc(**kw)
+
+    monkeypatch.setattr(cli_check, "check", check_do_khoa)
+    code = cli_main.main(["--spec-tsv", str(spec_file), "--package", PACKAGE,
+                          "--flows", str(flow_file), "--out", str(tmp_path)])
+    assert code == 0 and thay == ["dang_khoa"]
+    with may_khoa.giu_may(may_khoa.khoa_may(khoa, adb.devices_found[0].serial)):   # xong luot -> nha
+        pass
+
+
+def test_may_dang_co_luot_khac_thi_bao_loi_va_khong_dong_vao_may(adb, tmp_path, monkeypatch, capsys):
+    from usv import may_khoa
+    khoa = tmp_path / "khoa"
+    monkeypatch.setattr(may_khoa, "thu_muc_khoa", lambda own: khoa)
+    spec_file, flow_file = _spec_va_flow(tmp_path)
+    monkeypatch.setattr(cli_main, "make_client", lambda: adb)
+    goi = []
+    monkeypatch.setattr(cli_check, "check", lambda **kw: goi.append(kw))
+    with may_khoa.giu_may(may_khoa.khoa_may(khoa, adb.devices_found[0].serial)):
+        code = cli_main.main(["--spec-tsv", str(spec_file), "--package", PACKAGE,
+                              "--flows", str(flow_file), "--out", str(tmp_path)])
+    out = capsys.readouterr()
+    assert code != 0 and goi == []
+    assert out.out.strip() == "" and "đang có lượt khác" in out.err
